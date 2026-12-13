@@ -1,204 +1,227 @@
-﻿
+using TMPro;
 using UdonSharp;
 using UnityEngine;
-using VRC.SDKBase;
-using VRC.Udon;
-using TMPro;
+using VRC.SDK3.Data;
 using VRC.SDK3.StringLoading;
+using VRC.SDKBase;
 using VRC.Udon.Common.Interfaces;
 
 public class HTTPRequestErrorHandler : UdonSharpBehaviour
 {
-    [Header("Leaderboard Objects (hide during diagnostics)")]
+    public PaginatedRanksHandler leaderboard;
+
+    [Header("Legacy standalone boards")]
     public GameObject m_LeaderboardObj1;
     public GameObject m_LeaderboardObj2;
     public GameObject m_LeaderboardObj3;
-
-    [Header("Error Panels")]
     public GameObject m_HTTPGeneralError;
     public TMP_Text m_HTTPGeneralErrorCodeText;
     public TMP_Text m_HTTPGeneralErrorText;
-
     public GameObject m_AllowUntrustedUrlsError;
     public TMP_Text m_AllowUntrustedUrlsErrorCodeText;
     public TMP_Text m_AllowUntrustedUrlsErrorText;
-
     public GameObject m_RanksServerError;
     public TMP_Text m_RanksServerErrorCodeText;
     public TMP_Text m_RanksServerErrorText;
-
-    [Header("Test URLs")]
-    [Tooltip("First test URL (expected to succeed if HTTPS networking works)")]
-    [SerializeField]
-    private VRCUrl m_PastebinUrl;
-
-    [Tooltip("Second test URL (expected to fail if 'untrusted URLs' safety setting is blocking common sites)")]
-    [SerializeField]
-    private VRCUrl m_GoogleUrl;
-
-    [Header("Ranks Handler")]
-    [Tooltip("Reference to your existing Top10 handler so we can reuse its configured URL")]
     public Top10RankRequestHandler m_Top10Handler;
 
-    private const float WAIT_SECONDS = 6f;
+    [Header("Connectivity checks")]
+    [SerializeField] private VRCUrl m_PastebinUrl;
+    [SerializeField] private VRCUrl m_GoogleUrl;
+    [Tooltip("The same read-only ranks URL as the spawn board, also usable while spawn is culled.")]
+    [SerializeField] private VRCUrl ranksProbe;
+    [Tooltip("Set on the finish tablet's independent instance.")]
+    public SubmitTimeBtn submissionPanel;
 
-    // 0=pastebin, 1=google, 2=ranks
-    private int m_Step = -1;
+    public const int Reachable = 0, ConnectionProblem = 1, UrlsBlocked = 2, ServerProblem = 3;
+    private const float ProbeSpacing = 6f, ProbeTimeout = 25f;
+    private int _step = -1, _originalCode, _lastCode;
+    private bool _originalBlocked, _trustedReached, _externalReached, _externalBlocked, _externalForbidden;
+    private VRCUrl _pending;
+    private float _due, _deadline;
 
-    private int m_LastErrorCode = 0;
-    private string m_LastError = "";
-
-    void OnEnable()
+    private void OnEnable()
     {
-        _SetLeaderboardActive(false);
-        _HideAllErrors();
-
-        // Requirement: first request must wait 6 seconds because a previous request triggered this.
-        m_Step = 0;
-        SendCustomEventDelayedSeconds(nameof(_DoStepRequest), WAIT_SECONDS);
+        if (!submissionPanel && !leaderboard) StartChecks();
     }
+
+    private void OnDisable() { CancelChecks(); }
 
     public void BeginDiagnostics(Top10RankRequestHandler source, int errorCode, string error)
     {
-        // This method is intended to be called by normal handlers when they hit an HTTP error.
         m_Top10Handler = source;
-        m_LastErrorCode = errorCode;
-        m_LastError = error;
+        RememberError(errorCode, error);
+        if (transform.parent && !transform.parent.gameObject.activeSelf) transform.parent.gameObject.SetActive(true);
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+        if (_step < 0 && gameObject.activeInHierarchy) StartChecks();
+    }
 
-        // This component may be a child of a disabled parent container.
-        // Enabling the parent is required for this object to become active in the hierarchy.
-        GameObject parentObj = transform.parent != null ? transform.parent.gameObject : null;
-        if (parentObj != null && !parentObj.activeSelf)
+    public void CheckLeaderboard(int code, string error)
+    {
+        RememberError(code, error);
+        StartChecks();
+    }
+
+    public void CheckSubmission(int code, string error)
+    {
+        RememberError(code, error);
+        StartChecks();
+    }
+
+    private void RememberError(int code, string error)
+    {
+        _originalCode = code;
+        _originalBlocked = PolicyError(error);
+    }
+
+    private void StartChecks()
+    {
+        _trustedReached = _externalReached = _externalBlocked = _externalForbidden = false;
+        _lastCode = _originalCode;
+        if (!submissionPanel && !leaderboard)
         {
-            parentObj.SetActive(true);
+            ShowBoard(false);
+            if (m_HTTPGeneralError) m_HTTPGeneralError.SetActive(false);
+            if (m_AllowUntrustedUrlsError) m_AllowUntrustedUrlsError.SetActive(false);
+            if (m_RanksServerError) m_RanksServerError.SetActive(false);
         }
-        else if (!gameObject.activeSelf)
-        {
-            gameObject.SetActive(true);
-        }
+        QueueProbe(0);
+    }
+
+    public void CancelChecks()
+    {
+        _step = -1;
+        _pending = null;
+    }
+
+    private void QueueProbe(int step)
+    {
+        _step = step;
+        _pending = null;
+        _due = Time.realtimeSinceStartup + ProbeSpacing;
+        SendCustomEventDelayedSeconds(nameof(_DoStepRequest), ProbeSpacing + .05f);
     }
 
     public void _DoStepRequest()
     {
-        _HideAllErrors();
-
-        if (m_Step == 0)
+        if (_step < 0 || !VRCUrl.IsNullOrEmpty(_pending)) return;
+        float wait = _due - Time.realtimeSinceStartup;
+        // Udon schedules in frame time. A long frame can make the callback
+        // arrive before the wall-clock spacing used for network requests.
+        if (wait > 0f)
         {
-            string url = m_PastebinUrl.Get();
-            if (string.IsNullOrEmpty(url))
-            {
-                _ShowPanel(m_HTTPGeneralError, m_HTTPGeneralErrorCodeText, m_HTTPGeneralErrorText, 0,
-                    "Missing Pastebin URL (assign m_PastebinUrl in inspector)");
-                return;
-            }
-            VRCStringDownloader.LoadUrl(m_PastebinUrl, (IUdonEventReceiver)this);
+            SendCustomEventDelayedSeconds(nameof(_DoStepRequest), wait + .05f);
             return;
         }
+        if (submissionPanel) submissionPanel.ProbeStarted(_step);
+        else if (leaderboard) leaderboard.ProbeStarted(_step);
+        if (_step == 0) _pending = m_PastebinUrl;
+        else if (_step == 1) _pending = m_GoogleUrl;
+        else _pending = VRCUrl.IsNullOrEmpty(ranksProbe) && m_Top10Handler ? m_Top10Handler.GetTop10Url() : ranksProbe;
 
-        if (m_Step == 1)
-        {
-            string url = m_GoogleUrl.Get();
-            if (string.IsNullOrEmpty(url))
-            {
-                _ShowPanel(m_HTTPGeneralError, m_HTTPGeneralErrorCodeText, m_HTTPGeneralErrorText, 0,
-                    "Missing Google URL (assign m_GoogleUrl in inspector)");
-                return;
-            }
-            VRCStringDownloader.LoadUrl(m_GoogleUrl, (IUdonEventReceiver)this);
-            return;
-        }
+        if (VRCUrl.IsNullOrEmpty(_pending)) { Advance(false, 0, ""); return; }
+        _deadline = Time.realtimeSinceStartup + ProbeTimeout;
+        SendCustomEventDelayedSeconds(nameof(_CheckProbeTimeout), ProbeTimeout + .1f);
+        VRCStringDownloader.LoadUrl(_pending, (IUdonEventReceiver)this);
+    }
 
-        if (m_Step == 2)
-        {
-            if (m_Top10Handler == null)
-            {
-                _ShowPanel(m_HTTPGeneralError, m_HTTPGeneralErrorCodeText, m_HTTPGeneralErrorText, 0,
-                    "Missing Top10 handler reference (assign m_Top10Handler or call BeginDiagnostics)");
-                return;
-            }
+    public void _CheckProbeTimeout()
+    {
+        if (_step < 0 || VRCUrl.IsNullOrEmpty(_pending)) return;
+        float wait = _deadline - Time.realtimeSinceStartup;
+        if (wait > 0f) SendCustomEventDelayedSeconds(nameof(_CheckProbeTimeout), wait + .1f);
+        else Advance(false, 0, "");
+    }
 
-            VRCUrl top10 = m_Top10Handler.GetTop10Url();
-            string url = top10.Get();
-            if (string.IsNullOrEmpty(url))
-            {
-                _ShowPanel(m_HTTPGeneralError, m_HTTPGeneralErrorCodeText, m_HTTPGeneralErrorText, 0,
-                    "Top10 handler URL is empty");
-                return;
-            }
-
-            VRCStringDownloader.LoadUrl(top10, (IUdonEventReceiver)this);
-            return;
-        }
+    private bool Expected(IVRCStringDownload result)
+    {
+        return _step >= 0 && _pending != null && result != null && result.Url != null && result.Url.Get() == _pending.Get();
     }
 
     public override void OnStringLoadSuccess(IVRCStringDownload result)
     {
-        // Requirement: wait 6 seconds between requests.
-        if (m_Step == 0)
+        if (!Expected(result)) return;
+        bool healthy = true;
+        if (_step == 2)
         {
-            m_Step = 1;
-            SendCustomEventDelayedSeconds(nameof(_DoStepRequest), WAIT_SECONDS);
-            return;
+            DataToken document;
+            DataToken players;
+            healthy = VRCJson.TryDeserializeFromJson(result.Result, out document)
+                && document.TokenType == TokenType.DataDictionary
+                && document.DataDictionary.TryGetValue("players", TokenType.DataList, out players);
         }
-
-        if (m_Step == 1)
-        {
-            m_Step = 2;
-            SendCustomEventDelayedSeconds(nameof(_DoStepRequest), WAIT_SECONDS);
-            return;
-        }
-
-        if (m_Step == 2)
-        {
-            // Intermittent issue: everything works now.
-            _HideAllErrors();
-            _SetLeaderboardActive(true);
-            gameObject.SetActive(false);
-            return;
-        }
+        Advance(healthy, 200, "");
     }
 
     public override void OnStringLoadError(IVRCStringDownload result)
     {
-        m_LastErrorCode = result.ErrorCode;
-        m_LastError = result.Error;
-
-        if (m_Step == 0)
-        {
-            _ShowPanel(m_HTTPGeneralError, m_HTTPGeneralErrorCodeText, m_HTTPGeneralErrorText, result.ErrorCode, result.Error);
-            return;
-        }
-        if (m_Step == 1)
-        {
-            _ShowPanel(m_AllowUntrustedUrlsError, m_AllowUntrustedUrlsErrorCodeText, m_AllowUntrustedUrlsErrorText, result.ErrorCode,
-                result.Error);
-            return;
-        }
-        if (m_Step == 2)
-        {
-            _ShowPanel(m_RanksServerError, m_RanksServerErrorCodeText, m_RanksServerErrorText, result.ErrorCode, result.Error);
-            return;
-        }
+        if (Expected(result)) Advance(false, result.ErrorCode, result.Error);
     }
 
-    private void _HideAllErrors()
+    public static bool PolicyError(string message)
     {
-        if (m_HTTPGeneralError != null) m_HTTPGeneralError.SetActive(false);
-        if (m_AllowUntrustedUrlsError != null) m_AllowUntrustedUrlsError.SetActive(false);
-        if (m_RanksServerError != null) m_RanksServerError.SetActive(false);
+        if (string.IsNullOrEmpty(message)) return false;
+        string s = message.ToLowerInvariant();
+        return s.Contains("untrusted") || s.Contains("not trusted") || s.Contains("not allowlisted")
+            || s.Contains("not whitelisted") || s.Contains("url is not allowed") || s.Contains("domain is not allowed");
     }
 
-    private void _SetLeaderboardActive(bool active)
+    private void Advance(bool success, int code, string message)
     {
-        if (m_LeaderboardObj1 != null) m_LeaderboardObj1.SetActive(active);
-        if (m_LeaderboardObj2 != null) m_LeaderboardObj2.SetActive(active);
-        if (m_LeaderboardObj3 != null) m_LeaderboardObj3.SetActive(active);
+        bool denied = PolicyError(message);
+        // A real HTTP error still proves that this host could be reached.
+        bool reached = success || (code >= 100 && code <= 599 && !denied);
+        if (code != 0) _lastCode = code;
+        if (_step == 0) { _trustedReached = reached; QueueProbe(1); return; }
+        if (_step == 1)
+        {
+            _externalReached = reached;
+            _externalBlocked = denied;
+            _externalForbidden = code == 403;
+            QueueProbe(2);
+            return;
+        }
+
+        int outcome = ServerProblem;
+        bool serverAnswered = reached || (_originalCode >= 100 && _originalCode <= 599 && !_originalBlocked);
+        if (success) outcome = Reachable;
+        else if (_trustedReached && _externalForbidden && _originalCode == 403 && code == 403) outcome = UrlsBlocked;
+        else if (!serverAnswered && denied) outcome = UrlsBlocked;
+        else if (!serverAnswered && !_externalReached)
+        {
+            if (_originalBlocked || (_trustedReached && _externalBlocked)) outcome = UrlsBlocked;
+            else outcome = ConnectionProblem;
+        }
+        CancelChecks();
+        if (submissionPanel) { submissionPanel.ProbeFinished(outcome); return; }
+        if (leaderboard) { leaderboard.ProbeFinished(outcome); return; }
+        if (outcome == Reachable)
+        {
+            ShowBoard(true);
+            gameObject.SetActive(false);
+            return;
+        }
+        if (outcome == UrlsBlocked)
+            ShowError(m_AllowUntrustedUrlsError, m_AllowUntrustedUrlsErrorCodeText, m_AllowUntrustedUrlsErrorText,
+                "VRChat appears to be blocking external addresses. Check Allow Untrusted URLs in Settings.");
+        else if (outcome == ConnectionProblem)
+            ShowError(m_HTTPGeneralError, m_HTTPGeneralErrorCodeText, m_HTTPGeneralErrorText,
+                "The connection check could not finish. Check your internet connection and try again.");
+        else ShowError(m_RanksServerError, m_RanksServerErrorCodeText, m_RanksServerErrorText,
+                "The leaderboard is unavailable. Please try again in a moment.");
     }
 
-    private void _ShowPanel(GameObject panel, TMP_Text codeText, TMP_Text errText, int code, string err)
+    private void ShowBoard(bool show)
     {
-        if (panel != null) panel.SetActive(true);
-        if (codeText != null) codeText.text = "Code: " + code.ToString();
-        if (errText != null) errText.text = "Error: " + err;
+        if (m_LeaderboardObj1) m_LeaderboardObj1.SetActive(show);
+        if (m_LeaderboardObj2) m_LeaderboardObj2.SetActive(show);
+        if (m_LeaderboardObj3) m_LeaderboardObj3.SetActive(show);
+    }
+
+    private void ShowError(GameObject panel, TMP_Text code, TMP_Text detail, string message)
+    {
+        if (panel) panel.SetActive(true);
+        if (code) code.text = _lastCode >= 400 ? "HTTP " + _lastCode : "";
+        if (detail) detail.text = message;
     }
 }

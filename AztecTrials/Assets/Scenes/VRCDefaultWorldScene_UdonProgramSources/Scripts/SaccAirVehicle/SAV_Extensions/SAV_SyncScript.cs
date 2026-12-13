@@ -499,8 +499,13 @@ namespace SaccFlightAndVehicles
             }
             else
             {
+                // The seated passenger's camera follows this transform. Present kinematic
+                // motion each frame using received snapshots, while retaining the existing
+                // tick rate whenever collision-triggered or configured physics is active.
+                bool localPassenger = EntityControl != null && EntityControl.InVehicle &&
+                    !NonOwnerEnablePhysics && !_tempNonOwnerPhysicsActive;
                 float interval = 1f / Mathf.Max(1f, NonOwnerTickRateHz);
-                if (nowLocal < _nextNonOwnerTickTime) { return; }
+                if (!localPassenger && nowLocal < _nextNonOwnerTickTime) { return; }
 
                 float tickDt = (_lastNonOwnerTickTime > 0f) ? (nowLocal - _lastNonOwnerTickTime) : dt;
                 _lastNonOwnerTickTime = nowLocal;
@@ -570,10 +575,6 @@ namespace SaccFlightAndVehicles
                 sendInterval = Mathf.Max(sendInterval, 1f);
             }
 
-            float dist = Vector3.Distance(pos, _deltaAccumPos);
-            float ang = Quaternion.Angle(rot, _deltaAccumRot);
-            bool still = !_piloting && dist < IdleMovementRange && ang < IdleRotationRange;
-
             // Error-threshold sending (UT-style): simulate what a non-owner would predict from the last sent snapshot,
             // and only send early when the prediction error exceeds tolerances.
             if (now < _nextSendTime)
@@ -621,6 +622,16 @@ namespace SaccFlightAndVehicles
                 }
 
                 if (now < _nextSendTime) { return; }
+            }
+
+            // Stillness is only used after the early-send gate, and a piloted vehicle
+            // is never idle. Avoid these distance/angle calls on every owner tick.
+            bool still = false;
+            if (!_piloting)
+            {
+                float dist = Vector3.Distance(pos, _deltaAccumPos);
+                float ang = Quaternion.Angle(rot, _deltaAccumRot);
+                still = dist < IdleMovementRange && ang < IdleRotationRange;
             }
 
             if (still)
@@ -811,10 +822,6 @@ namespace SaccFlightAndVehicles
                 ApplySmoothedTarget(_snap1Pos, _snap1Rot, dt);
                 return;
             }
-
-            float delta = _remoteDelta;
-            if (delta < _MinUpdateGap) { delta = _MinUpdateGap; }
-            else if (delta > _MaxUpdateGap) { delta = _MaxUpdateGap; }
 
             // Fixed small back-time reduces perceived input delay; prediction handles the extra jitter risk.
             double backTime = (double)_NonOwnerBackTime;

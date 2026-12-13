@@ -88,6 +88,7 @@ public sealed class StandardLiteCustomShaderGUI : ShaderGUI
         MaterialProperty emissionColor = FindProperty("_EmissionColor", props, false);
 
         MaterialProperty lightmapType = FindProperty("_LightmapType", props, false);
+        MaterialProperty groundSky = FindProperty("_TempleGroundSky", props, false);
 
         // --- Main
         EditorGUILayout.LabelField("Main", EditorStyles.boldLabel);
@@ -133,6 +134,8 @@ public sealed class StandardLiteCustomShaderGUI : ShaderGUI
         EditorGUILayout.LabelField("Options", EditorStyles.boldLabel);
         if (lightmapType != null)
             materialEditor.ShaderProperty(lightmapType, lightmapType.displayName);
+        if (groundSky != null)
+            materialEditor.ShaderProperty(groundSky, groundSky.displayName);
 
         bool keywordsChanged = UpdateKeywords(material);
 

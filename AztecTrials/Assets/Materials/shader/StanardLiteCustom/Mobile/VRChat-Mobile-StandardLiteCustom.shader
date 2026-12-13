@@ -18,6 +18,7 @@
         _EmissionColor("Emission Color", Color) = (0, 0, 0)
 
         [Enum(Default,0,MonoSH,1,MonoSH (no highlights),2)] _LightmapType ("Lightmap Type", Float) = 0
+        [Toggle(_TEMPLE_GROUND_SKY)] _TempleGroundSky ("Temple plateau skylight", Float) = 0
 
         // _DETAIL and _BICUBIC features have been stripped from this project.
     }
@@ -41,6 +42,7 @@
 
         #pragma target 3.5
         #pragma shader_feature_fragment _ _MONOSH
+        #pragma shader_feature_local_fragment _ _TEMPLE_GROUND_SKY
         #pragma shader_feature_fragment _ _EMISSION
         #pragma shader_feature_fragment _ _METALLICGLOSSMAP
         #pragma shader_feature_fragment _ _NORMALMAP

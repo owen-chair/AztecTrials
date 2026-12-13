@@ -1,0 +1,163 @@
+{
+  "fascia_top": {
+    "edgeCount": 3,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "grille": {
+    "edgeCount": 10,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "lamp": {
+    "edgeCount": 10,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "bumper_top": {
+    "edgeCount": 9,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "bumper_lower": {
+    "edgeCount": 9,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "bonnet_ridge": {
+    "edgeCount": 14,
+    "missing": [],
+    "maxSeedToVertex": 6.4417154135298915e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "bonnet_shoulder": {
+    "edgeCount": 14,
+    "missing": [],
+    "maxSeedToVertex": 6.404379746527411e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "bonnet_hem": {
+    "edgeCount": 14,
+    "missing": [],
+    "maxSeedToVertex": 6.404379746527411e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "bonnet_leading": {
+    "edgeCount": 22,
+    "missing": [],
+    "maxSeedToVertex": 5.626959591609193e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "arch_front_outer": {
+    "edgeCount": 33,
+    "missing": [],
+    "maxSeedToVertex": 7.682296200073324e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "arch_front_inner": {
+    "edgeCount": 33,
+    "missing": [],
+    "maxSeedToVertex": 7.682296200073324e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "wing_outer_break": {
+    "edgeCount": 47,
+    "missing": [],
+    "maxSeedToVertex": 7.610745342390146e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "wing_lamp_brow": {
+    "edgeCount": 7,
+    "missing": [],
+    "maxSeedToVertex": 5.7074366850429215e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "arch_rear_outer": {
+    "edgeCount": 33,
+    "missing": [],
+    "maxSeedToVertex": 6.2091908148431685e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "arch_rear_inner": {
+    "edgeCount": 33,
+    "missing": [],
+    "maxSeedToVertex": 7.636841473868117e-06,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "header": {
+    "edgeCount": 5,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "glass_near": {
+    "edgeCount": 5,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "glass_far": {
+    "edgeCount": 5,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "cowl": {
+    "edgeCount": 5,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "side_glass": {
+    "edgeCount": 20,
+    "missing": [],
+    "maxSeedToVertex": 9.5367431640625e-07,
+    "maxSpanDeviation": 5.960464477539063e-08,
+    "parts": 1
+  },
+  "roof": {
+    "edgeCount": 17,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "belt": {
+    "edgeCount": 5,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  },
+  "rocker": {
+    "edgeCount": 5,
+    "missing": [],
+    "maxSeedToVertex": 0,
+    "maxSpanDeviation": 0,
+    "parts": 1
+  }
+}

@@ -500,6 +500,16 @@ inline void LightingStandardVRCNoRealtime_GI(SurfaceOutputStandardVRC s, UnityGI
     // Minimal NaN/Inf guard.
     gi.indirect.diffuse = (gi.indirect.diffuse == gi.indirect.diffuse) ? gi.indirect.diffuse : 0;
     gi.indirect.diffuse = max(gi.indirect.diffuse, 0);
+    #if defined(_TEMPLE_GROUND_SKY) && defined(LIGHTMAP_ON)
+        // The plateau and its boulders have zero-irradiance patches under the canopy.
+        // Keep the baked sun and modulate diffuse skylight by exposure.
+        half up = saturate(s.Normal.y * 0.7h + 0.3h);
+        half3 sky = lerp(half3(0.032h, 0.038h, 0.050h), half3(0.11h, 0.13h, 0.145h), up);
+        #if defined(UNITY_COLORSPACE_GAMMA)
+            sky = LinearToGammaSpace(sky);
+        #endif
+        gi.indirect.diffuse = max(gi.indirect.diffuse, sky * lerp(.40h, 1.h, s.Occlusion));
+    #endif
 }
 
 half3 VRC_GlossyEnvironment (UNITY_ARGS_TEXCUBE(tex), half4 hdr, Unity_GlossyEnvironmentData glossIn, out half hasReflProbe)

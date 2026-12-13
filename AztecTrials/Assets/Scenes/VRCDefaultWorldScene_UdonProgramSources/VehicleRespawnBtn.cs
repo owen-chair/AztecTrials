@@ -1,9 +1,8 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 using VRC.Udon;
-using SaccFlightAndVehicles;
 
 public class VehicleRespawnBtn : UdonSharpBehaviour
 {
@@ -13,10 +12,10 @@ public class VehicleRespawnBtn : UdonSharpBehaviour
 
     [Header("Vehicles")]
     [Tooltip("Vehicles that this button respawns.")]
-    public SaccEntity[] m_Vehicles;
+    public AztecTruck[] m_Vehicles;
 
     [Header("Occupancy Check")]
-    [Tooltip("How close another SaccEntity must be to count a respawn point as occupied.")]
+    [Tooltip("How close another AztecTruck must be to count a respawn point as occupied.")]
     public float m_OccupiedCheckRadius = 5f;
 
     [Tooltip("Layers to consider when checking whether a respawn point is occupied.")]
@@ -47,67 +46,23 @@ public class VehicleRespawnBtn : UdonSharpBehaviour
 
         for (int v = 0; v < m_Vehicles.Length; v++)
         {
-            SaccEntity entity = m_Vehicles[v];
+            AztecTruck entity = m_Vehicles[v];
             if (entity == null) { continue; }
 
-            // Match SAV's safety: don't respawn a vehicle that currently has a pilot.
-            // Also avoids trying to take ownership from an active driver.
+            // A staffed driver's seat reserves its truck.
             if (entity.Occupied) { continue; }
 
             Transform chosen = _PickRespawnPoint(entity);
             if (chosen == null) { continue; }
 
-            entity.RespawnPoint = chosen;
-
-            // Ensure we own the vehicle before moving it.
-            if (!Networking.IsOwner(entity.gameObject))
-            {
-                Networking.SetOwner(_localPlayer, entity.gameObject);
-            }
-
-            // Prefer SAV's ground vehicle respawn path when available.
-            SaccGroundVehicle sgv = entity.GetComponent<SaccGroundVehicle>();
-            if (sgv != null)
-            {
-                if (Networking.IsOwner(entity.gameObject) && !sgv.IsOwner)
-                {
-                    sgv.SFEXT_O_TakeOwnership();
-                }
-                sgv.SFEXT_G_RespawnButton();
-                return;
-            }
-
-            // Generic fallback: teleport rigidbody + trigger extensions' respawn logic.
-            Transform t = entity.transform;
-            t.position = chosen.position;
-            t.rotation = chosen.rotation;
-
-            Rigidbody rb = entity.GetComponent<Rigidbody>();
-            if (rb != null)
-            {
-                if (!rb.isKinematic)
-                {
-                    rb.velocity = Vector3.zero;
-                    rb.angularVelocity = Vector3.zero;
-                }
-                else
-                {
-                    rb.Sleep();
-                }
-
-                rb.position = t.position;
-                rb.rotation = t.rotation;
-            }
-
-            // Mirror SaccEntity.EntityRespawn(): tell extensions the respawn button was used.
-            entity.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(SaccEntity.SendRespawn));
+            entity.RequestRespawn(chosen);
 
             // Successfully respawned one vehicle; stop.
             return;
         }
     }
 
-    private Transform _PickRespawnPoint(SaccEntity ignoreEntity)
+    private Transform _PickRespawnPoint(AztecTruck ignoreEntity)
     {
         int len = m_RespawnPoints != null ? m_RespawnPoints.Length : 0;
         if (len <= 0) { return null; }
@@ -135,7 +90,7 @@ public class VehicleRespawnBtn : UdonSharpBehaviour
         return firstNonNull;
     }
 
-    private bool _IsRespawnPointOccupied(Transform point, SaccEntity ignoreEntity)
+    private bool _IsRespawnPointOccupied(Transform point, AztecTruck ignoreEntity)
     {
         if (point == null) { return true; }
         float r = Mathf.Max(0.01f, m_OccupiedCheckRadius);
@@ -148,7 +103,7 @@ public class VehicleRespawnBtn : UdonSharpBehaviour
             Collider c = hits[i];
             if (c == null) { continue; }
 
-            SaccEntity e = c.GetComponentInParent<SaccEntity>();
+            AztecTruck e = c.GetComponentInParent<AztecTruck>();
             if (e != null && e != ignoreEntity)
             {
                 return true;

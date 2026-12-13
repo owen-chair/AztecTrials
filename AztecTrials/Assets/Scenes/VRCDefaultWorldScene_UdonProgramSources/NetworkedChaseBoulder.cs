@@ -1,4 +1,3 @@
-using SaccFlightAndVehicles;
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
@@ -80,11 +79,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     [Tooltip("Only the assigned chase target can be damaged by this boulder.")]
     public bool m_DamageOnlyAssignedTarget = true;
 
-    [Tooltip("Only the collided vehicle owner sends its Sacc damage event.")]
-    public bool m_OnlyVehicleOwnerSendsDamage = true;
-
     public float m_CollisionDamage = 999999f;
-    public byte m_CollisionWeaponType = 1;
     public float m_CollisionDamageCooldownSeconds = 0.25f;
 
     [Tooltip("End this chase after colliding with its assigned target.")]
@@ -95,7 +90,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     private bool _chasing;
     private long _spawnIdentifier = -1;
     private double _spawnServerTime;
-    private SaccEntity _targetEntity;
+    private AztecTruck _targetEntity;
     private Rigidbody _targetRigidbody;
     private Quaternion _spawnRotation;
     private Vector3 _simulatedPosition;
@@ -108,7 +103,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     private float _cachedMaximumSpeed;
     private float _cachedLifetime;
     private double _lastCollisionDamageTime = -999d;
-    private SaccEntity _lastDamagedEntity;
+    private AztecTruck _lastDamagedEntity;
 
     private bool _pathCacheAttempted;
     private bool _pathValid;
@@ -131,6 +126,8 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     private Vector3 _originalPosition;
     private Quaternion _originalRotation;
     private bool _hasOriginalTransform;
+    [System.NonSerialized] public NetworkedBoulderSpawner SpawnStateSource;
+    [System.NonSerialized] public int SpawnStateSlot = -1;
 
     private void Start()
     {
@@ -152,20 +149,39 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     private void OnEnable()
     {
         EnsureCached();
-        if (!_scheduled && !_chasing)
+        if (SpawnStateSource != null) { SpawnStateSource.RestoreSpawnState(); }
+        SetPresentationActive(false);
+        // Occlusion is local to each player. Resume the same chase and catch up to
+        // server time instead of permanently losing it when this room is hidden.
+        if (_scheduled || _chasing)
         {
-            SetPresentationActive(false);
+            FixedUpdate();
+            if (_chasing)
+            {
+                SetPresentationActive(true);
+                StartRollingAudio();
+            }
         }
     }
 
     private void OnDisable()
     {
-        DeactivateChase();
+        SetPresentationActive(false);
+        if (m_RollingAudio != null && m_RollingAudio.isPlaying) { m_RollingAudio.Stop(); }
     }
 
     private void EnsureCached()
     {
         if (_cached) { return; }
+
+        // A spawn can arrive before Start. Save the pool pose before ScheduleChase
+        // has any opportunity to move this object.
+        if (!_hasOriginalTransform)
+        {
+            _originalPosition = transform.position;
+            _originalRotation = transform.rotation;
+            _hasOriginalTransform = true;
+        }
 
         if (m_Rigidbody == null)
         {
@@ -271,7 +287,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     public void ScheduleChase(
         double spawnServerTime,
         long spawnIdentifier,
-        SaccEntity targetEntity,
+        AztecTruck targetEntity,
         Vector3 spawnPosition,
         Quaternion spawnRotation)
     {
@@ -290,7 +306,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         _spawnServerTime = spawnServerTime;
         _spawnIdentifier = spawnIdentifier;
         _targetEntity = targetEntity;
-        _targetRigidbody = targetEntity.VehicleRigidbody;
+        _targetRigidbody = targetEntity.body;
         if (_targetRigidbody == null)
         {
             _targetRigidbody = targetEntity.GetComponent<Rigidbody>();
@@ -361,7 +377,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         return _spawnIdentifier;
     }
 
-    public SaccEntity GetTargetEntity()
+    public AztecTruck GetTargetEntity()
     {
         return _targetEntity;
     }
@@ -387,15 +403,15 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         double elapsed = serverTime - _spawnServerTime;
         if (!IsFinite(elapsed) || elapsed < 0d) { return; }
 
-        if (!_chasing)
-        {
-            BeginChase();
-        }
-
         if ((float)elapsed >= _cachedLifetime)
         {
             DeactivateChase();
             return;
+        }
+
+        if (!_chasing)
+        {
+            BeginChase();
         }
 
         double simulationStepExact = elapsed / (double)_tickDuration;
@@ -409,7 +425,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         if (maxSteps < 1) { maxSteps = 1; }
 
         int processedSteps = 0;
-        while (_lastSimulationStep < targetStep && processedSteps < maxSteps)
+        while (_chasing && _lastSimulationStep < targetStep && processedSteps < maxSteps)
         {
             SimulateStep(_tickDuration);
             _lastSimulationStep++;
@@ -428,6 +444,11 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         SetPresentationActive(true);
         ApplyPose(_simulatedPosition, _simulatedRotation, true);
 
+        StartRollingAudio();
+    }
+
+    private void StartRollingAudio()
+    {
         if (m_RollingAudio != null &&
             m_RollingAudio.enabled &&
             m_RollingAudio.gameObject.activeInHierarchy &&
@@ -739,12 +760,12 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
     {
         if (!_chasing || collision == null) { return; }
 
-        SaccEntity collidedEntity = collision.collider != null
-            ? collision.collider.GetComponentInParent<SaccEntity>()
+        AztecTruck collidedEntity = collision.collider != null
+            ? collision.collider.GetComponentInParent<AztecTruck>()
             : null;
         if (collidedEntity == null) { return; }
 
-        TryDamageSaccEntity(collidedEntity);
+        TryDamageTruck(collidedEntity);
 
         if (m_DespawnOnTargetCollision && collidedEntity == _targetEntity)
         {
@@ -752,11 +773,11 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         }
     }
 
-    private void TryDamageSaccEntity(SaccEntity entity)
+    private void TryDamageTruck(AztecTruck entity)
     {
         if (!m_DamageSaccEntities || entity == null) { return; }
         if (m_DamageOnlyAssignedTarget && entity != _targetEntity) { return; }
-        if (m_OnlyVehicleOwnerSendsDamage && !Networking.IsOwner(entity.gameObject)) { return; }
+        if (!entity.IsOwner) { return; }
 
         float cooldown = SanitizeNonNegative(m_CollisionDamageCooldownSeconds, 0.25f);
         double now = Networking.GetServerTimeInSeconds();
@@ -769,11 +790,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         float damage = IsFinite(m_CollisionDamage) ? m_CollisionDamage : 999999f;
         if (damage <= 0f) { return; }
 
-        entity.SendCustomNetworkEvent(
-            VRC.Udon.Common.Interfaces.NetworkEventTarget.All,
-            nameof(SaccEntity.SendDamageEvent),
-            damage,
-            m_CollisionWeaponType);
+        entity.ReceiveWorldDamage(damage);
 
         _lastDamagedEntity = entity;
         _lastCollisionDamageTime = now;
@@ -781,6 +798,7 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
 
     public void DeactivateChase()
     {
+        bool wasBusy = _scheduled || _chasing;
         _scheduled = false;
         _chasing = false;
         _targetEntity = null;
@@ -796,6 +814,10 @@ public class NetworkedChaseBoulder : UdonSharpBehaviour
         if (_hasOriginalTransform)
         {
             ApplyPose(_originalPosition, _originalRotation, true);
+        }
+        if (wasBusy && SpawnStateSource != null)
+        {
+            SpawnStateSource.FinishSpawn(SpawnStateSlot, _spawnIdentifier);
         }
     }
 

@@ -8,10 +8,11 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: TempleDirtTerrainMEsh
-  m_Shader: {fileID: 4800000, guid: f32df1d1c01f2e64f90cde35460c792a, type: 3}
+  m_Shader: {fileID: 4800000, guid: 7c9241f7ec181414bb930ae08c87bcd0, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _ROAD_SPLAT
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -47,6 +48,14 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _EveningCanopy:
+        m_Texture: {fileID: 2800000, guid: 969c9e9f3253a334fb4ad28aa9c74b77, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LeafPenumbra:
+        m_Texture: {fileID: 2800000, guid: 33dd4f9cbad0949468e17c4e3e19536b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -61,6 +70,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _ParallaxMap:
         m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoadCanopy:
+        m_Texture: {fileID: 2800000, guid: c94a0546b5054ab48bc907b27dad4a22, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RootNoiseTex:
@@ -106,6 +119,7 @@ Material:
     - _Mode: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.02
+    - _Road: 0
     - _RootFullAngle: 36.1
     - _RootNoiseStrength: 0
     - _RootNoiseTiling: 0.15
@@ -116,10 +130,15 @@ Material:
     - _SpecularAAThreshold: 0.2
     - _SpecularHighlights: 0
     - _SrcBlend: 1
+    - _TempleGroundSky: 0
     - _TriplanarBlendSharpness: 16
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:
+    - _CanopyHeight: {r: 44, g: 224, b: -2.936461, a: -0.45458856}
+    - _CanopyMapST: {r: 0.0009259259, g: 0.0005387931, b: 0.2, a: 0.28448275}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _RoadMapST: {r: 0.0022777421, g: 0.0022777421, b: 0.4192825, a: 1.2623318}
+    - _RoadSun: {r: -0.9366116, g: 0.31895933, b: -0.14499526, a: 0}
   m_BuildTextureStacks: []

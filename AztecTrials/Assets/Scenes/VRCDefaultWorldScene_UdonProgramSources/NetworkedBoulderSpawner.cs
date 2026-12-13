@@ -1,11 +1,14 @@
 using Miner28.UdonUtils.Network;
-using SaccFlightAndVehicles;
 using UdonSharp;
 using UnityEngine;
-using VRC.SDK3.Data;
+using VRC.SDK3.UdonNetworkCalling;
 using VRC.SDKBase;
+using VRC.Udon.Common;
+using VRC.Udon.Common.Interfaces;
 
-[UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+// Keep this trigger/spawner outside locally culled roots so its owner can receive
+// requests anywhere in the world. Retain the base for existing manager references.
+[UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class NetworkedBoulderSpawner : NetworkInterface
 {
     [Header("Trigger")]
@@ -29,56 +32,42 @@ public class NetworkedBoulderSpawner : NetworkInterface
     public NetworkedChaseBoulder[] m_BoulderPool;
 
     [Tooltip("Scene vehicle registry. Every client must have the same ordering.")]
-    public SaccEntity[] m_TargetVehicles;
+    public AztecTruck[] m_TargetVehicles;
 
-    private bool _hasPendingSchedule;
-    private double _scheduledSpawnTime;
-    private long _scheduledSpawnIdentifier = -1L;
-    private int _scheduledPlayerId = -1;
-    private int _scheduledTargetIndex = -1;
-    private int _scheduledPoolSlot = -1;
-    private Vector3 _scheduledSpawnPosition;
-    private Quaternion _scheduledSpawnRotation;
-    private double _scheduledCooldownEndTime;
+    // Retain every slot, not just the latest spawn: several chases can overlap.
+    // All arrays are non-null so manual serialization also works before Start.
+    [UdonSynced] private long[] _spawnIdentifiers = new long[0];
+    [UdonSynced] private double[] _spawnTimes = new double[0];
+    [UdonSynced] private int[] _spawnTargets = new int[0];
+    [UdonSynced] private Vector3[] _spawnPositions = new Vector3[0];
+    [UdonSynced] private Quaternion[] _spawnRotations = new Quaternion[0];
+    [UdonSynced] private long _lastAcceptedSpawnIdentifier = -1L;
+    [UdonSynced] private double _cooldownEndTime;
 
-    private double _lastStartedSpawnTime;
-    private long _lastSpawnedIdentifier = -1L;
-    private double _lastCooldownEndTime;
-    private bool _hasStartedSpawn;
-
-    private SaccEntity _localPilotVehicleInside;
+    private int _nextPoolSearchIndex;
+    private bool _serializationFailed;
+    private bool _serializationRetryScheduled;
+    private bool _applyingSpawnState;
+    private AztecTruck _localPilotVehicleInside;
     private int _localPilotColliderCount;
     private bool _localEntryHandled;
 
     private void Start()
     {
-        if (m_TriggerCollider == null)
+        if (m_TriggerCollider == null) { m_TriggerCollider = GetComponent<Collider>(); }
+        if (m_TriggerCollider == null || !m_TriggerCollider.isTrigger)
         {
-            m_TriggerCollider = GetComponent<Collider>();
+            Debug.LogWarning("[NetworkedBoulderSpawner] A trigger collider is required on " + gameObject.name + ".");
         }
-
-        if (m_TriggerCollider == null)
-        {
-            Debug.LogWarning(
-                "[NetworkedBoulderSpawner] No trigger collider is assigned on " + gameObject.name + ".");
-        }
-        else if (!m_TriggerCollider.isTrigger)
-        {
-            Debug.LogWarning(
-                "[NetworkedBoulderSpawner] The assigned collider is not a trigger on " + gameObject.name + ".");
-        }
-
         if (m_BoulderPool == null || m_BoulderPool.Length == 0)
         {
-            Debug.LogWarning(
-                "[NetworkedBoulderSpawner] The boulder pool is empty on " + gameObject.name + ".");
+            Debug.LogWarning("[NetworkedBoulderSpawner] The boulder pool is empty on " + gameObject.name + ".");
         }
-
         if (m_TargetVehicles == null || m_TargetVehicles.Length == 0)
         {
-            Debug.LogWarning(
-                "[NetworkedBoulderSpawner] The target vehicle registry is empty on " + gameObject.name + ".");
+            Debug.LogWarning("[NetworkedBoulderSpawner] The target vehicle registry is empty on " + gameObject.name + ".");
         }
+        ApplySpawnState();
     }
 
     private void OnEnable()
@@ -86,411 +75,264 @@ public class NetworkedBoulderSpawner : NetworkInterface
         _localPilotVehicleInside = null;
         _localPilotColliderCount = 0;
         _localEntryHandled = false;
-    }
-
-    private void Update()
-    {
-        if (!_hasPendingSchedule) { return; }
-
-        double serverTime = Networking.GetServerTimeInSeconds();
-        if (!IsValidServerTime(serverTime)) { return; }
-        if (serverTime < _scheduledSpawnTime) { return; }
-
-        SpawnPendingBoulder();
+        _serializationRetryScheduled = false;
+        ApplySpawnState();
+        if (Networking.IsOwner(gameObject) && _lastAcceptedSpawnIdentifier >= 0L)
+        {
+            RequestSerialization();
+        }
     }
 
     private void OnTriggerEnter(Collider other)
     {
         if (other == null) { return; }
         if (m_TriggerCollider != null && !m_TriggerCollider.enabled) { return; }
-
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
-        if (entity == null) { return; }
-
-        // SaccEntity.Piloting is local-only, so exactly the pilot client proposes the spawn.
-        if (!entity.Piloting) { return; }
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
+        if (entity == null || !entity.Piloting) { return; }
 
         if (entity == _localPilotVehicleInside)
         {
             _localPilotColliderCount++;
+        }
+        else
+        {
+            _localPilotVehicleInside = entity;
+            _localPilotColliderCount = 1;
+            _localEntryHandled = false;
+        }
+        if (_localEntryHandled) { return; }
+
+        int targetIndex = FindTargetVehicleIndex(entity);
+        if (targetIndex < 0)
+        {
+            Debug.LogWarning("[NetworkedBoulderSpawner] The entering vehicle is not registered on " + gameObject.name + ".");
             return;
         }
+        if (!Utilities.IsValid(Networking.LocalPlayer) || !Utilities.IsValid(Networking.GetOwner(gameObject))) { return; }
 
-        _localPilotVehicleInside = entity;
-        _localPilotColliderCount = 1;
-        TryProposeSpawn(entity);
+        _localEntryHandled = true;
+        // Native owner events avoid the custom caller's per-player startup/queue.
+        // Only this object's owner chooses a slot and publishes the shared state.
+        SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(RequestSpawn), targetIndex);
     }
 
     private void OnTriggerExit(Collider other)
     {
         if (other == null) { return; }
-
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null || entity != _localPilotVehicleInside) { return; }
-
         _localPilotColliderCount--;
         if (_localPilotColliderCount > 0) { return; }
-
         _localPilotColliderCount = 0;
         _localPilotVehicleInside = null;
         _localEntryHandled = false;
     }
-    
-    private int _nextPoolSearchIndex;
 
-    private int FindFreePoolSlot()
+    [NetworkCallable]
+    public void RequestSpawn(int targetVehicleIndex)
     {
-        int count = m_BoulderPool.Length;
+        if (!Networking.IsOwner(gameObject) || !IsTargetIndexValid(targetVehicleIndex)) { return; }
+        VRCPlayerApi requester = NetworkCalling.CallingPlayer;
+        if (!Utilities.IsValid(requester)) { return; }
+        double serverTime = Networking.GetServerTimeInSeconds();
+        if (!IsFinite(serverTime)) { return; }
+        if (_lastAcceptedSpawnIdentifier >= 0L && serverTime < _cooldownEndTime) { return; }
+        if (!EnsureStateStorage()) { return; }
 
-        for (int offset = 0; offset < count; offset++)
+        int slot = FindFreePoolSlot(serverTime);
+        if (slot < 0)
         {
-            int index = (_nextPoolSearchIndex + offset) % count;
+            Debug.LogWarning("[NetworkedBoulderSpawner] No free boulders in pool on " + gameObject.name + ".");
+            return;
+        }
+        double spawnTime = serverTime + (double)GetSpawnDelay();
+        if (!IsFinite(spawnTime)) { return; }
+        long spawnIdentifier = CreateSpawnIdentifier(spawnTime, requester.playerId);
+        if (spawnIdentifier == _lastAcceptedSpawnIdentifier) { spawnIdentifier++; }
+        Transform spawnPoint = m_SpawnPoint != null ? m_SpawnPoint : transform;
 
-            if (!m_BoulderPool[index].IsBusy())
+        _spawnTimes[slot] = spawnTime;
+        _spawnIdentifiers[slot] = spawnIdentifier;
+        _spawnTargets[slot] = targetVehicleIndex;
+        _spawnPositions[slot] = spawnPoint.position;
+        _spawnRotations[slot] = spawnPoint.rotation;
+        _lastAcceptedSpawnIdentifier = spawnIdentifier;
+        _cooldownEndTime = serverTime + (double)GetCooldown();
+        _nextPoolSearchIndex = (slot + 1) % m_BoulderPool.Length;
+
+        ApplySpawnState();
+        RequestSerialization();
+    }
+
+    public override void OnDeserialization()
+    {
+        ApplySpawnState();
+    }
+
+    public override void OnOwnershipTransferred(VRCPlayerApi player)
+    {
+        // Continue the replicated cooldown and reservations after an owner leaves.
+        ApplySpawnState();
+        if (Utilities.IsValid(player) && player.isLocal && _lastAcceptedSpawnIdentifier >= 0L)
+        {
+            RequestSerialization();
+        }
+    }
+
+    public override void OnPostSerialization(SerializationResult result)
+    {
+        _serializationFailed = !result.success;
+        if (_serializationFailed && !_serializationRetryScheduled && Networking.IsOwner(gameObject))
+        {
+            _serializationRetryScheduled = true;
+            SendCustomEventDelayedSeconds(nameof(RetrySpawnSerialization), 1f);
+        }
+    }
+
+    public void RetrySpawnSerialization()
+    {
+        _serializationRetryScheduled = false;
+        if (_serializationFailed && Networking.IsOwner(gameObject)) { RequestSerialization(); }
+    }
+
+    public void FinishSpawn(int slot, long identifier)
+    {
+        if (!Networking.IsOwner(gameObject) || !HasValidStateStorage()) { return; }
+        if (slot < 0 || slot >= _spawnIdentifiers.Length ||
+            _spawnIdentifiers[slot] != identifier || _spawnTargets[slot] < 0) { return; }
+        // Keep the ID as a tombstone so a late join cannot replay a chase that
+        // already finished on the owner, even before its maximum lifetime.
+        _spawnTargets[slot] = -1;
+        RequestSerialization();
+    }
+
+    private bool HasValidStateStorage()
+    {
+        if (m_BoulderPool == null || m_BoulderPool.Length == 0) { return false; }
+        int count = m_BoulderPool.Length;
+        return _spawnIdentifiers != null && _spawnIdentifiers.Length == count &&
+            _spawnTimes != null && _spawnTimes.Length == count &&
+            _spawnTargets != null && _spawnTargets.Length == count &&
+            _spawnPositions != null && _spawnPositions.Length == count &&
+            _spawnRotations != null && _spawnRotations.Length == count;
+    }
+
+    private bool EnsureStateStorage()
+    {
+        if (HasValidStateStorage()) { return true; }
+        if (m_BoulderPool == null || m_BoulderPool.Length == 0) { return false; }
+        int count = m_BoulderPool.Length;
+        _spawnIdentifiers = new long[count];
+        _spawnTimes = new double[count];
+        _spawnTargets = new int[count];
+        _spawnPositions = new Vector3[count];
+        _spawnRotations = new Quaternion[count];
+        for (int i = 0; i < count; i++) { _spawnIdentifiers[i] = -1L; }
+        return true;
+    }
+
+    private void ApplySpawnState()
+    {
+        if (_applyingSpawnState) { return; }
+        // Assign fields directly even on inactive pooled UdonBehaviours. They can
+        // pull the retained state when their room enables, without a network request.
+        if (m_BoulderPool != null)
+        {
+            for (int i = 0; i < m_BoulderPool.Length; i++)
             {
-                _nextPoolSearchIndex = (index + 1) % count;
-                return index;
+                if (m_BoulderPool[i] == null) { continue; }
+                m_BoulderPool[i].SpawnStateSource = this;
+                m_BoulderPool[i].SpawnStateSlot = i;
             }
         }
+        if (!HasValidStateStorage()) { return; }
+        double now = Networking.GetServerTimeInSeconds();
+        if (!IsFinite(now)) { return; }
+        _applyingSpawnState = true;
+        for (int i = 0; i < m_BoulderPool.Length; i++)
+        {
+            NetworkedChaseBoulder boulder = m_BoulderPool[i];
+            long identifier = _spawnIdentifiers[i];
+            if (boulder == null || identifier < 0L) { continue; }
+            if (_spawnTargets[i] < 0)
+            {
+                boulder.CancelScheduledChase(identifier);
+                continue;
+            }
+            if (!IsTargetIndexValid(_spawnTargets[i])) { continue; }
+            if (!IsFinite(_spawnTimes[i]) || now >= _spawnTimes[i] + GetSlotLifetime(i)) { continue; }
+            // Completed chases keep their IDs. Repeated snapshots must not restart them.
+            if (boulder.GetSpawnIdentifier() == identifier)
+            {
+                if (!boulder.IsBusy()) { FinishSpawn(i, identifier); }
+                continue;
+            }
+            if (!boulder.gameObject.activeSelf) { boulder.gameObject.SetActive(true); }
+            boulder.ScheduleChase(_spawnTimes[i], identifier, m_TargetVehicles[_spawnTargets[i]],
+                _spawnPositions[i], _spawnRotations[i]);
+        }
+        _applyingSpawnState = false;
+    }
 
+    public void RestoreSpawnState()
+    {
+        ApplySpawnState();
+    }
+
+    private int FindFreePoolSlot(double now)
+    {
+        for (int offset = 0; offset < m_BoulderPool.Length; offset++)
+        {
+            int i = (_nextPoolSearchIndex + offset) % m_BoulderPool.Length;
+            NetworkedChaseBoulder boulder = m_BoulderPool[i];
+            if (boulder == null) { continue; }
+            if (_spawnIdentifiers[i] < 0L || _spawnTargets[i] < 0 ||
+                now >= _spawnTimes[i] + GetSlotLifetime(i)) { return i; }
+            if (boulder.GetSpawnIdentifier() == _spawnIdentifiers[i] && !boulder.IsBusy()) { return i; }
+        }
         return -1;
     }
 
-    private void TryProposeSpawn(SaccEntity targetEntity)
+    private double GetSlotLifetime(int slot)
     {
-        if (_localEntryHandled) { return; }
-        _localEntryHandled = true;
-
-        if (targetEntity == null || !targetEntity.Piloting) { return; }
-        if (m_BoulderPool == null || m_BoulderPool.Length == 0) { return; }
-
-        int targetIndex = FindTargetVehicleIndex(targetEntity);
-        if (targetIndex < 0)
-        {
-            Debug.LogWarning(
-                "[NetworkedBoulderSpawner] The entering SaccEntity is not registered on " +
-                gameObject.name + ".");
-            return;
-        }
-
-        double serverTime = Networking.GetServerTimeInSeconds();
-        if (!IsValidServerTime(serverTime)) { return; }
-
-        RecordStartedScheduleIfNeeded(serverTime);
-        if (_hasPendingSchedule) { return; }
-        if (_hasStartedSpawn && serverTime < _lastCooldownEndTime) { return; }
-
-        VRCPlayerApi localPlayer = Networking.LocalPlayer;
-        if (localPlayer == null || !localPlayer.IsValid()) { return; }
-
-        float spawnDelay = GetSpawnDelay();
-        double proposedSpawnTime = serverTime + (double)spawnDelay;
-        if (!IsValidServerTime(proposedSpawnTime)) { return; }
-
-        long spawnIdentifier = CreateSpawnIdentifier(
-            proposedSpawnTime,
-            localPlayer.playerId);
-        int poolSlot = FindFreePoolSlot();
-
-        if (poolSlot < 0)
-        {
-            Debug.LogWarning("No free boulders in pool.");
-            return;
-        }
-
-        Transform spawnPoint = m_SpawnPoint != null ? m_SpawnPoint : transform;
-
-        SendMethodNetworked(
-            nameof(OnApplySpawnSchedule),
-            SyncTarget.All,
-            new DataToken(proposedSpawnTime),
-            new DataToken(spawnIdentifier),
-            new DataToken(localPlayer.playerId),
-            new DataToken(targetIndex),
-            new DataToken(poolSlot),
-            new DataToken(spawnPoint.position),
-            new DataToken(spawnPoint.rotation)
-        );
+        float lifetime = m_BoulderPool[slot].m_MaximumLifetime;
+        return IsFinite(lifetime) && lifetime > 0f ? (double)lifetime : 0.01d;
     }
 
-    [NetworkedMethod]
-    public void OnApplySpawnSchedule(
-        double scheduledSpawnTime,
-        long spawnIdentifier,
-        int schedulePlayerId,
-        int targetVehicleIndex,
-        int poolSlot,
-        Vector3 spawnPosition,
-        Quaternion spawnRotation)
-    {
-        if (!IsValidServerTime(scheduledSpawnTime)) { return; }
-        if (spawnIdentifier < 0L || schedulePlayerId < 0) { return; }
-        if (!IsTargetIndexValid(targetVehicleIndex)) { return; }
-        if (!IsPoolSlotValid(poolSlot)) { return; }
-        if (spawnIdentifier == _lastSpawnedIdentifier) { return; }
-
-        double serverTime = Networking.GetServerTimeInSeconds();
-        if (IsValidServerTime(serverTime))
-        {
-            RecordStartedScheduleIfNeeded(serverTime);
-        }
-
-        double triggerTime = scheduledSpawnTime - (double)GetSpawnDelay();
-        if (_hasStartedSpawn && scheduledSpawnTime <= _lastStartedSpawnTime) { return; }
-        if (_hasStartedSpawn && triggerTime < _lastCooldownEndTime) { return; }
-
-        if (!_hasPendingSchedule)
-        {
-            ApplySchedule(
-                scheduledSpawnTime,
-                spawnIdentifier,
-                schedulePlayerId,
-                targetVehicleIndex,
-                poolSlot,
-                spawnPosition,
-                spawnRotation);
-            return;
-        }
-
-        if (IsCurrentSchedule(scheduledSpawnTime, spawnIdentifier, schedulePlayerId))
-        {
-            return;
-        }
-
-        bool currentSchedulePending =
-            !IsValidServerTime(serverTime) || serverTime < _scheduledSpawnTime;
-        if (currentSchedulePending &&
-            IncomingScheduleWins(
-                scheduledSpawnTime,
-                spawnIdentifier,
-                schedulePlayerId))
-        {
-            ApplySchedule(
-                scheduledSpawnTime,
-                spawnIdentifier,
-                schedulePlayerId,
-                targetVehicleIndex,
-                poolSlot,
-                spawnPosition,
-                spawnRotation);
-            return;
-        }
-
-        ReplyWithCurrentSchedule();
-    }
-
-    private void ApplySchedule(
-        double scheduledSpawnTime,
-        long spawnIdentifier,
-        int schedulePlayerId,
-        int targetVehicleIndex,
-        int poolSlot,
-        Vector3 spawnPosition,
-        Quaternion spawnRotation)
-    {
-        _hasPendingSchedule = true;
-        _scheduledSpawnTime = scheduledSpawnTime;
-        _scheduledSpawnIdentifier = spawnIdentifier;
-        _scheduledPlayerId = schedulePlayerId;
-        _scheduledTargetIndex = targetVehicleIndex;
-        _scheduledPoolSlot = poolSlot;
-        _scheduledSpawnPosition = spawnPosition;
-        _scheduledSpawnRotation = spawnRotation;
-
-        double triggerTime = scheduledSpawnTime - (double)GetSpawnDelay();
-        _scheduledCooldownEndTime = triggerTime + (double)GetCooldown();
-    }
-
-    private void SpawnPendingBoulder()
-    {
-        if (!_hasPendingSchedule) { return; }
-        
-        double spawnTime = _scheduledSpawnTime;
-        long spawnIdentifier = _scheduledSpawnIdentifier;
-        int targetIndex = _scheduledTargetIndex;
-        int poolSlot = _scheduledPoolSlot;
-        Vector3 spawnPosition = _scheduledSpawnPosition;
-        Quaternion spawnRotation = _scheduledSpawnRotation;
-        double cooldownEndTime = _scheduledCooldownEndTime;
-
-        _hasPendingSchedule = false;
-        _lastStartedSpawnTime = spawnTime;
-        _lastSpawnedIdentifier = spawnIdentifier;
-        _lastCooldownEndTime = cooldownEndTime;
-        _hasStartedSpawn = true;
-
-        if (!IsTargetIndexValid(targetIndex) || !IsPoolSlotValid(poolSlot)) { return; }
-
-        NetworkedChaseBoulder boulder = m_BoulderPool[poolSlot];
-        SaccEntity targetEntity = m_TargetVehicles[targetIndex];
-        if (boulder == null || targetEntity == null) { return; }
-
-        if (!boulder.gameObject.activeSelf)
-        {
-            boulder.gameObject.SetActive(true);
-        }
-
-        if (boulder.IsBusy() && boulder.GetSpawnIdentifier() != spawnIdentifier)
-        {
-            Debug.LogWarning(
-                "[NetworkedBoulderSpawner] Pool slot " + poolSlot +
-                " recycled its active boulder on " + gameObject.name +
-                ". Increase the pool size to avoid early despawns.");
-            boulder.DeactivateChase();
-        }
-
-        boulder.ScheduleChase(
-            spawnTime,
-            spawnIdentifier,
-            targetEntity,
-            spawnPosition,
-            spawnRotation);
-    }
-
-    private void RecordStartedScheduleIfNeeded(double serverTime)
-    {
-        if (!_hasPendingSchedule) { return; }
-        if (serverTime < _scheduledSpawnTime) { return; }
-
-        SpawnPendingBoulder();
-    }
-
-    private bool IsCurrentSchedule(
-        double scheduledSpawnTime,
-        long spawnIdentifier,
-        int schedulePlayerId)
-    {
-        if (!_hasPendingSchedule) { return false; }
-        if (_scheduledSpawnIdentifier != spawnIdentifier) { return false; }
-        if (_scheduledPlayerId != schedulePlayerId) { return false; }
-
-        double difference = _scheduledSpawnTime - scheduledSpawnTime;
-        return difference > -0.0001d && difference < 0.0001d;
-    }
-
-    private bool IncomingScheduleWins(
-        double scheduledSpawnTime,
-        long spawnIdentifier,
-        int schedulePlayerId)
-    {
-        if (scheduledSpawnTime < _scheduledSpawnTime) { return true; }
-        if (scheduledSpawnTime > _scheduledSpawnTime) { return false; }
-
-        if (schedulePlayerId < _scheduledPlayerId) { return true; }
-        if (schedulePlayerId > _scheduledPlayerId) { return false; }
-
-        return spawnIdentifier < _scheduledSpawnIdentifier;
-    }
-
-    private void ReplyWithCurrentSchedule()
-    {
-        if (!_hasPendingSchedule) { return; }
-
-        VRCPlayerApi requester = eventSenderPlayer;
-        if (requester == null || !requester.IsValid() || requester.isLocal) { return; }
-
-        VRCPlayerApi scheduler = VRCPlayerApi.GetPlayerById(_scheduledPlayerId);
-        if (scheduler != null && scheduler.IsValid() && !scheduler.isLocal) { return; }
-
-        SendMethodNetworked(
-            nameof(OnApplySpawnSchedule),
-            requester,
-            new DataToken(_scheduledSpawnTime),
-            new DataToken(_scheduledSpawnIdentifier),
-            new DataToken(_scheduledPlayerId),
-            new DataToken(_scheduledTargetIndex),
-            new DataToken(_scheduledPoolSlot),
-            new DataToken(_scheduledSpawnPosition),
-            new DataToken(_scheduledSpawnRotation)
-        );
-    }
-
-    private int FindTargetVehicleIndex(SaccEntity targetEntity)
+    private int FindTargetVehicleIndex(AztecTruck targetEntity)
     {
         if (targetEntity == null || m_TargetVehicles == null) { return -1; }
-
-        for (int index = 0; index < m_TargetVehicles.Length; index++)
+        for (int i = 0; i < m_TargetVehicles.Length; i++)
         {
-            if (m_TargetVehicles[index] == targetEntity)
-            {
-                return index;
-            }
+            if (m_TargetVehicles[i] == targetEntity) { return i; }
         }
-
         return -1;
     }
 
     private bool IsTargetIndexValid(int targetIndex)
     {
-        return m_TargetVehicles != null &&
-               targetIndex >= 0 &&
-               targetIndex < m_TargetVehicles.Length &&
-               m_TargetVehicles[targetIndex] != null;
+        return m_TargetVehicles != null && targetIndex >= 0 &&
+            targetIndex < m_TargetVehicles.Length && m_TargetVehicles[targetIndex] != null;
     }
 
-    private bool IsPoolSlotValid(int poolSlot)
-    {
-        return m_BoulderPool != null &&
-               poolSlot >= 0 &&
-               poolSlot < m_BoulderPool.Length &&
-               m_BoulderPool[poolSlot] != null;
-    }
     private static long CreateSpawnIdentifier(double spawnTime, int playerId)
     {
-        long milliseconds = FloorToLong(spawnTime * 1000d);
-        long timeBits = milliseconds & 0x007FFFFFFFFFFFFFL;
-        return (timeBits << 8) | (long)(playerId & 0xFF);
-    }
-    private static long CreateSpawnIdentifierX(double spawnTime, int playerId)
-    {
-        long milliseconds = FloorToLong(spawnTime * 1000d);
-        return milliseconds * 100000L + (long)Mathf.Clamp(playerId, 0, 99999);
-    }
-
-    private static int GetPoolSlot(long spawnIdentifier, int poolLength)
-    {
-        if (spawnIdentifier < 0L || poolLength <= 0) { return -1; }
-
-        long divisor = (long)poolLength;
-        long quotient = spawnIdentifier / divisor;
-        long remainder = spawnIdentifier - quotient * divisor;
-        return (int)remainder;
+        double value = spawnTime * 1000d;
+        long milliseconds = (long)value;
+        if (value < 0d && (double)milliseconds != value) { milliseconds--; }
+        return ((milliseconds & 0x007FFFFFFFFFFFFFL) << 8) | (long)(playerId & 0xFF);
     }
 
     private float GetSpawnDelay()
     {
-        if (!IsFinite(m_SpawnDelay)) { return 0f; }
-        return Mathf.Max(0f, m_SpawnDelay);
+        return IsFinite(m_SpawnDelay) ? Mathf.Max(0f, m_SpawnDelay) : 0f;
     }
 
     private float GetCooldown()
     {
-        if (!IsFinite(m_Cooldown)) { return 0f; }
-        return Mathf.Max(0f, m_Cooldown);
+        return IsFinite(m_Cooldown) ? Mathf.Max(0f, m_Cooldown) : 0f;
     }
 
-    private static bool IsValidServerTime(double serverTime)
-    {
-        return IsFinite(serverTime);
-    }
-
-    private static bool IsFinite(float value)
-    {
-        return !float.IsNaN(value) && !float.IsInfinity(value);
-    }
-
-    private static bool IsFinite(double value)
-    {
-        return !double.IsNaN(value) && !double.IsInfinity(value);
-    }
-
-    private static long FloorToLong(double value)
-    {
-        long integer = (long)value;
-        if (value < 0d && (double)integer != value)
-        {
-            integer--;
-        }
-        return integer;
-    }
+    private static bool IsFinite(float value) { return !float.IsNaN(value) && !float.IsInfinity(value); }
+    private static bool IsFinite(double value) { return !double.IsNaN(value) && !double.IsInfinity(value); }
 }

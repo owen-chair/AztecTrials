@@ -66,7 +66,7 @@ public static class StaticToBakedSettings
                 if (!go || !go.isStatic) { continue; }
 
                 var renderer = go.GetComponent<Renderer>();
-                if (!renderer) { continue; }
+                if (!renderer || AztecEveningCanopy.UsesCustomLighting(renderer)) { continue; }
 
                 rendererCount++;
 

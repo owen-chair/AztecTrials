@@ -45,6 +45,7 @@ public sealed class RGBA_TextureMixShaderShaderGUI : ShaderGUI
         MaterialProperty rootFullAngle = FindProperty("_RootFullAngle", props, false);
 
         MaterialProperty lightmapType = FindProperty("_LightmapType", props, false);
+        MaterialProperty groundSky = FindProperty("_TempleGroundSky", props, false);
 
         EditorGUILayout.LabelField("Splat Albedo", EditorStyles.boldLabel);
         if (splatMap != null)
@@ -75,6 +76,8 @@ public sealed class RGBA_TextureMixShaderShaderGUI : ShaderGUI
         EditorGUILayout.LabelField("Options", EditorStyles.boldLabel);
         if (lightmapType != null)
             materialEditor.ShaderProperty(lightmapType, lightmapType.displayName);
+        if (groundSky != null)
+            materialEditor.ShaderProperty(groundSky, groundSky.displayName);
 
         if (lightmapType != null)
         {

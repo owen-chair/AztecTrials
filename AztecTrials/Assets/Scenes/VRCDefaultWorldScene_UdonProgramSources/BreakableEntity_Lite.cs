@@ -1,11 +1,13 @@
 using Miner28.UdonUtils.Network;
-using SaccFlightAndVehicles;
+using VRC.SDKBase;
+using VRC.SDK3.UdonNetworkCalling;
+using VRC.Udon.Common.Interfaces;
 using UdonSharp;
 using UnityEngine;
 using VRC.SDK3.Data;
 using VRC.Udon;
 
-[UdonBehaviourSyncMode(BehaviourSyncMode.None)]
+[UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class BreakableEntity_Lite : NetworkInterface
 {
     [Header("References")]
@@ -21,7 +23,7 @@ public class BreakableEntity_Lite : NetworkInterface
     [Tooltip("Optional object disabled while intact and enabled when broken.")]
     public GameObject BrokenObject;
 
-    [Tooltip("Trigger used to detect occupied Sacc vehicles.")]
+    [Tooltip("Trigger used to detect occupied trucks.")]
     public Collider TriggerCollider;
 
     [Header("Health")]
@@ -50,6 +52,9 @@ public class BreakableEntity_Lite : NetworkInterface
     public float DefaultParticleDamage = 10f;
 
     private bool _broken;
+    private int _lastCannonRequestFrame = -1;
+    private Collider[] _intactColliders;
+    private bool[] _restoreCollider;
 
     private void Start()
     {
@@ -63,6 +68,8 @@ public class BreakableEntity_Lite : NetworkInterface
 
     private void OnEnable()
     {
+        if (_broken) SetCollidersBroken(false);
+        _lastCannonRequestFrame = -1;
         CurrentHP = Mathf.Max(MaxHP, 0.000001f);
         _broken = false;
 
@@ -125,15 +132,30 @@ public class BreakableEntity_Lite : NetworkInterface
         }
     }
 
+    public void TruckRoundHit()
+    {
+        // Several solid faces or simultaneous impacts need only one request to the crate owner.
+        if (_broken || !gameObject.activeInHierarchy || _lastCannonRequestFrame == Time.frameCount) return;
+        _lastCannonRequestFrame = Time.frameCount;
+        if (Networking.IsOwner(gameObject)) ApplyTruckRound();
+        else SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(ApplyTruckRound));
+    }
+
+    [NetworkCallable(30)] public void ApplyTruckRound()
+    {
+        if (!Networking.IsOwner(gameObject) || _broken || !gameObject.activeInHierarchy) return;
+        Break();
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (!gameObject.activeInHierarchy) { return; }
         if (_broken || other == null) { return; }
         if (TriggerCollider != null && !TriggerCollider.enabled) { return; }
 
-        SaccEntity entity = FindSaccEntity(other.gameObject);
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) { return; }
-        if (!entity.Piloting && !entity.Passenger) { return; }
+        if (!entity.IsOwner || !entity.Occupied) { return; }
 
         ApplyVehicleCollisionResponse(entity);
         Break();
@@ -153,6 +175,7 @@ public class BreakableEntity_Lite : NetworkInterface
 
         _broken = true;
         CurrentHP = 0f;
+        SetCollidersBroken(true);
 
         if (UnbrokenObject != null)
         {
@@ -184,6 +207,23 @@ public class BreakableEntity_Lite : NetworkInterface
         }
     }
 
+    // The course crate keeps its solid and vehicle trigger on the script object, beside the visible mesh.
+    private void SetCollidersBroken(bool broken)
+    {
+        if (_intactColliders == null)
+        {
+            _intactColliders = GetComponents<Collider>();
+            _restoreCollider = new bool[_intactColliders.Length];
+        }
+        for (int i = 0; i < _intactColliders.Length; i++)
+        {
+            Collider c = _intactColliders[i];
+            if (!c) continue;
+            if (broken) _restoreCollider[i] = c.enabled;
+            if (_restoreCollider[i]) c.enabled = !broken;
+        }
+    }
+
     [NetworkedMethod]
     public void NetBreak(int breakableID)
     {
@@ -210,9 +250,9 @@ public class BreakableEntity_Lite : NetworkInterface
         return _broken;
     }
 
-    private void ApplyVehicleCollisionResponse(SaccEntity entity)
+    private void ApplyVehicleCollisionResponse(AztecTruck entity)
     {
-        Rigidbody vehicleRigidbody = entity.VehicleRigidbody;
+        Rigidbody vehicleRigidbody = entity.body;
         if (vehicleRigidbody == null)
         {
             vehicleRigidbody = entity.GetComponent<Rigidbody>();
@@ -235,33 +275,4 @@ public class BreakableEntity_Lite : NetworkInterface
         }
     }
 
-    private static SaccEntity FindSaccEntity(GameObject damagingObject)
-    {
-        if (damagingObject == null) { return null; }
-
-        GameObject currentObject = damagingObject;
-        SaccEntity entity = currentObject.GetComponent<SaccEntity>();
-        while (entity == null && currentObject.transform.parent != null)
-        {
-            currentObject = currentObject.transform.parent.gameObject;
-            entity = currentObject.GetComponent<SaccEntity>();
-        }
-
-        if (entity != null) { return entity; }
-
-        currentObject = damagingObject;
-        UdonBehaviour entityBehaviour =
-            (UdonBehaviour)currentObject.GetComponent(typeof(UdonBehaviour));
-        while (entityBehaviour == null && currentObject.transform.parent != null)
-        {
-            currentObject = currentObject.transform.parent.gameObject;
-            entityBehaviour =
-                (UdonBehaviour)currentObject.GetComponent(typeof(UdonBehaviour));
-        }
-
-        if (entityBehaviour == null) { return null; }
-
-        object entityControl = entityBehaviour.GetProgramVariable("EntityControl");
-        return entityControl != null ? (SaccEntity)entityControl : null;
-    }
 }

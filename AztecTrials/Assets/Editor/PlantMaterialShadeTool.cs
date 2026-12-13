@@ -34,7 +34,7 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 	private void OnGUI()
 	{
 		EditorGUILayout.LabelField(
-			"Assigns light or shadow foliage materials by sampling the selected terrain mesh lightmaps.",
+			"Assigns foliage materials using the outdoor canopy or the selected terrain's baked lighting.",
 			EditorStyles.wordWrappedLabel);
 
 		EditorGUILayout.Space(8f);
@@ -116,7 +116,7 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 			{
 				EditorGUI.BeginChangeCheck();
 				terrainMeshObjects[i] = (GameObject)EditorGUILayout.ObjectField(
-					new GUIContent($"Terrain Mesh {i + 1}", "GameObject with the MeshFilter and MeshRenderer that owns a baked lightmap."),
+					new GUIContent($"Terrain Mesh {i + 1}", "Ground MeshFilter and MeshRenderer with canopy lighting or a baked lightmap."),
 					terrainMeshObjects[i],
 					typeof(GameObject),
 					true);
@@ -433,6 +433,7 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 				}
 			}
 
+			AztecJungleForest.SyncShading(root);
 			if (root.gameObject.scene.IsValid())
 			{
 				EditorSceneManager.MarkSceneDirty(root.gameObject.scene);
@@ -547,8 +548,13 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 		if (instanceObject == null)
 			return null;
 
+		var plant = AztecJungleForest.PlantSource(instanceObject);
+		if (plant != null)
+			return plant;
 		GameObject instanceRoot = PrefabUtility.GetNearestPrefabInstanceRoot(instanceObject);
 		if (instanceRoot == null)
+			return null;
+		if (instanceRoot.name == AztecJungleForest.Root)
 			return null;
 
 		GameObject prefabAsset = PrefabUtility.GetCorrespondingObjectFromSource(instanceRoot);
@@ -697,6 +703,8 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 
 	private static Transform GetPlantSampleTransform(MeshRenderer renderer, Transform selectedRoot)
 	{
+		if (AztecJungleForest.PlantSource(renderer.gameObject) != null)
+			return renderer.transform;
 		GameObject instanceRoot = PrefabUtility.GetNearestPrefabInstanceRoot(renderer.gameObject);
 		if (instanceRoot != null && IsSameOrChildOf(instanceRoot.transform, selectedRoot))
 			return instanceRoot.transform;
@@ -878,6 +886,7 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 	private sealed class TerrainLightmapSamplerSet : IDisposable
 	{
 		private readonly List<TerrainLightmapSampler> samplers = new List<TerrainLightmapSampler>();
+		private readonly Dictionary<Texture2D, LightmapTextureReader> readers = new Dictionary<Texture2D, LightmapTextureReader>();
 
 		public static bool TryCreate(List<GameObject> terrainMeshObjects, out TerrainLightmapSamplerSet samplerSet, out string error)
 		{
@@ -897,7 +906,7 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 				if (terrainMeshObject == null)
 					continue;
 
-				if (!TerrainLightmapSampler.TryCreate(terrainMeshObject, out TerrainLightmapSampler sampler, out string samplerError))
+				if (!TerrainLightmapSampler.TryCreate(terrainMeshObject, result.readers, out TerrainLightmapSampler sampler, out string samplerError))
 				{
 					result.Dispose();
 					error = $"Terrain Mesh '{terrainMeshObject.name}': {samplerError}";
@@ -933,16 +942,13 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 
 		public void Dispose()
 		{
-			for (int i = 0; i < samplers.Count; i++)
-			{
-				samplers[i]?.Dispose();
-			}
-
+			foreach (var reader in readers.Values) reader.Dispose();
+			readers.Clear();
 			samplers.Clear();
 		}
 	}
 
-	private sealed class TerrainLightmapSampler : IDisposable
+	private sealed class TerrainLightmapSampler
 	{
 		private const float BarycentricEpsilon = 0.0005f;
 		private const int MinimumGridResolution = 16;
@@ -951,6 +957,8 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 		private readonly MeshRenderer terrainRenderer;
 		private readonly Mesh terrainMesh;
 		private readonly LightmapTextureReader lightmapReader;
+		private readonly bool roadCanopy;
+		private readonly Vector4 canopyHeight;
 		private readonly Matrix4x4 worldToLocal;
 		private readonly Vector4 lightmapScaleOffset;
 		private readonly Vector3[] vertices;
@@ -964,19 +972,35 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 		private readonly Vector2 gridSize;
 		private readonly Vector2 cellSize;
 
-		private TerrainLightmapSampler(MeshRenderer terrainRenderer, Mesh terrainMesh, Texture2D lightmapTexture)
+		private TerrainLightmapSampler(MeshRenderer terrainRenderer, Mesh terrainMesh, LightmapTextureReader reader, bool canopy)
 		{
 			this.terrainRenderer = terrainRenderer;
 			this.terrainMesh = terrainMesh;
-			lightmapReader = new LightmapTextureReader(lightmapTexture);
-			worldToLocal = terrainRenderer.transform.worldToLocalMatrix;
-			lightmapScaleOffset = terrainRenderer.lightmapScaleOffset;
+			lightmapReader = reader;
+			roadCanopy = canopy;
+			worldToLocal = canopy ? Matrix4x4.identity : terrainRenderer.transform.worldToLocalMatrix;
+			var material = terrainRenderer.sharedMaterial;
+			bool deep = canopy && UsesOutdoorDepth(material);
+			canopyHeight = deep ? material.GetVector("_CanopyHeight") : Vector4.zero;
+			lightmapScaleOffset = canopy ? material.GetVector(deep ? "_CanopyMapST" : "_RoadMapST") : terrainRenderer.lightmapScaleOffset;
 			vertices = terrainMesh.vertices;
 			triangles = terrainMesh.triangles;
-			localBounds = terrainMesh.bounds;
+			localBounds = canopy ? terrainRenderer.bounds : terrainMesh.bounds;
 
 			Vector2[] uv2 = terrainMesh.uv2;
-			if (uv2 != null && uv2.Length == vertices.Length)
+			if (canopy)
+			{
+				// The imported road pieces have rotated local axes. Cast vertically
+				// in world X/Z, the same plane the canopy texture is registered to.
+				var toWorld = terrainRenderer.localToWorldMatrix;
+				lightmapUvs = new Vector2[vertices.Length];
+				for (int i=0; i<vertices.Length; i++)
+				{
+					vertices[i] = toWorld.MultiplyPoint3x4(vertices[i]);
+					lightmapUvs[i] = new Vector2(vertices[i].x, vertices[i].z);
+				}
+			}
+			else if (uv2 != null && uv2.Length == vertices.Length)
 			{
 				lightmapUvs = uv2;
 			}
@@ -1012,7 +1036,10 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 			projectedTriangleGrid = BuildProjectedTriangleGrid();
 		}
 
-		public static bool TryCreate(GameObject terrainMeshObject, out TerrainLightmapSampler sampler, out string error)
+		private static bool UsesOutdoorDepth(Material m) => m.IsKeywordEnabled("_ROAD_FOREST");
+
+		public static bool TryCreate(GameObject terrainMeshObject, Dictionary<Texture2D, LightmapTextureReader> readers,
+			out TerrainLightmapSampler sampler, out string error)
 		{
 			sampler = null;
 			error = null;
@@ -1038,29 +1065,27 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 				return false;
 			}
 
-			int lightmapIndex = meshRenderer.lightmapIndex;
-			LightmapData[] lightmaps = LightmapSettings.lightmaps;
-			if (lightmapIndex < 0 || lightmaps == null || lightmapIndex >= lightmaps.Length)
+			var material = meshRenderer.sharedMaterial;
+			bool canopy = material && material.shader && material.shader.name == AztecRoadLighting.GroundShader;
+			var index = meshRenderer.lightmapIndex;
+			var maps = LightmapSettings.lightmaps;
+			Texture2D texture = canopy ? material.GetTexture(UsesOutdoorDepth(material) ? "_EveningCanopy" : "_RoadCanopy") as Texture2D :
+				(index >= 0 && maps != null && index < maps.Length ? maps[index]?.lightmapColor : null);
+			if (!texture)
 			{
-				error = "The Terrain Mesh renderer is not assigned to a baked lightmap. Bake lighting before running this tool.";
-				return false;
-			}
-
-			Texture2D lightmapTexture = lightmaps[lightmapIndex].lightmapColor;
-			if (lightmapTexture == null)
-			{
-				error = "The Terrain Mesh lightmap has no color texture to sample.";
+				error = canopy ? "The road material needs its canopy map." : "The terrain has no baked lightmap to sample.";
 				return false;
 			}
 
 			try
 			{
-				sampler = new TerrainLightmapSampler(meshRenderer, mesh, lightmapTexture);
+				if (!readers.TryGetValue(texture, out var reader))
+					readers.Add(texture, reader = new LightmapTextureReader(texture));
+				sampler = new TerrainLightmapSampler(meshRenderer, mesh, reader, canopy);
 				return true;
 			}
 			catch (Exception exception)
 			{
-				sampler?.Dispose();
 				sampler = null;
 				error = exception.Message;
 				return false;
@@ -1075,14 +1100,9 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 			if (!TrySampleLightmap(worldPosition, out Color lightmapColor))
 				return false;
 
-			luminance = Mathf.Clamp01(CalculateLuminance(lightmapColor));
+			luminance = Mathf.Clamp01(roadCanopy ? lightmapColor.r : CalculateLuminance(lightmapColor));
 			isInShadow = luminance <= threshold;
 			return true;
-		}
-
-		public void Dispose()
-		{
-			lightmapReader.Dispose();
 		}
 
 		private bool TrySampleLightmap(Vector3 worldPosition, out Color color)
@@ -1098,6 +1118,13 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 
 			if (!TryFindLightmapUv(localPosition, out Vector2 lightmapUv))
 				return false;
+
+			if (canopyHeight.y > 0)
+			{
+				float sun = lightmapReader.CanopySunlight(worldPosition, lightmapScaleOffset, canopyHeight);
+				color = new Color(sun, sun, sun, 1);
+				return true;
+			}
 
 			Vector2 atlasUv = new Vector2(
 				lightmapUv.x * lightmapScaleOffset.x + lightmapScaleOffset.z,
@@ -1281,7 +1308,7 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 		}
 	}
 
-	private sealed class LightmapTextureReader : IDisposable
+	internal sealed class LightmapTextureReader : IDisposable
 	{
 		private readonly Texture2D texture;
 		private readonly bool ownsTexture;
@@ -1308,6 +1335,21 @@ public sealed class PlantMaterialShadeTool : EditorWindow
 		public Color GetPixelBilinear(float u, float v)
 		{
 			return texture.GetPixelBilinear(u, v);
+		}
+
+		// Match the four ordered canopy depths and penumbra in EveningCanopy.cginc.
+		internal float CanopySunlight(Vector3 point, Vector4 map, Vector4 height)
+		{
+			float x = point.x - point.y * height.z;
+			float z = point.z - point.y * height.w;
+			var depths = GetPixelBilinear(Mathf.Clamp01(x * map.x + map.z), Mathf.Clamp01(z * map.y + map.w));
+			float sun = 0;
+			for (int i = 0; i < 4; i++)
+			{
+				float visible = Mathf.Clamp01((point.y - height.x - depths[i] * height.y + 2.4f) * .38f);
+				sun += .25f * Mathf.Max(Mathf.Clamp01(1 - 255 * depths[i]), visible);
+			}
+			return sun;
 		}
 
 		public void Dispose()

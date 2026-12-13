@@ -134,7 +134,7 @@ MonoBehaviour:
       Data: 8|System.RuntimeType, mscorlib
     - Name: 
       Entry: 1
-      Data: SaccFlightAndVehicles.SaccEntity[], Assembly-CSharp
+      Data: AztecTruck[], Assembly-CSharp
     - Name: 
       Entry: 8
       Data: 
@@ -251,7 +251,7 @@ MonoBehaviour:
       Data: 17|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: How close another SaccEntity must be to count a respawn point as occupied.
+      Data: How close another AztecTruck must be to count a respawn point as occupied.
     - Name: 
       Entry: 8
       Data: 

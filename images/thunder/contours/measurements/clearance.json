@@ -1,0 +1,51 @@
+{
+  "model": "C:\\Users\\obone\\AppData\\Local\\Temp\\AztecThunderContours\\model\\Thunder.blend",
+  "prefab": "C:\\Users\\obone\\Documents\\git\\AztecTrials\\AztecTrials\\Assets\\prefabs\\Aztec Truck.prefab",
+  "physicalWheelRadiiMetres": [
+    0.4747345,
+    0.4747345,
+    0.4747345,
+    0.4747345
+  ],
+  "extensionMetres": 0.365,
+  "fullLockDegrees": 44.0,
+  "radiusToleranceMillimetres": 0.5,
+  "body": "All stationary body and glazing triangles for each corresponding LOD",
+  "scope": "Sampled triangle intersections, including complete tyre and rotating weapon meshes. Intentional suspension joints, gun carriage bearings and internal moving-part contacts are excluded.",
+  "lods": [
+    {
+      "lod": 0,
+      "fullBodyTriangles": 21490,
+      "wheelTriangles": 6132,
+      "wheelRadiusMetres": 0.4747346126954964,
+      "radiusErrorMillimetres": 0.00011269549637926701,
+      "wheelPoses": 800,
+      "wheelHits": [],
+      "turretPoses": 888,
+      "turretHits": []
+    },
+    {
+      "lod": 1,
+      "fullBodyTriangles": 12066,
+      "wheelTriangles": 2768,
+      "wheelRadiusMetres": 0.4747345869729476,
+      "radiusErrorMillimetres": 8.697294762161079e-05,
+      "wheelPoses": 800,
+      "wheelHits": [],
+      "turretPoses": 888,
+      "turretHits": []
+    },
+    {
+      "lod": 2,
+      "fullBodyTriangles": 6936,
+      "wheelTriangles": 604,
+      "wheelRadiusMetres": 0.47473456353704996,
+      "radiusErrorMillimetres": 6.353704995465392e-05,
+      "wheelPoses": 800,
+      "wheelHits": [],
+      "turretPoses": 888,
+      "turretHits": []
+    }
+  ],
+  "pass": true
+}

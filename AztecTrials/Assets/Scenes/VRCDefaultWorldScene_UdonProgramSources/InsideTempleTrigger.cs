@@ -1,8 +1,7 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
-using SaccFlightAndVehicles;
 
 public class InsideTempleTrigger : UdonSharpBehaviour
 {
@@ -23,7 +22,7 @@ public class InsideTempleTrigger : UdonSharpBehaviour
     [SerializeField] public OcclusionManager m_OcclusionManager;
 
     private VRCPlayerApi m_LocalPlayer;
-    private SaccEntity m_LocalVehicle;
+    private AztecTruck m_LocalVehicle;
     private bool m_PlayerInsideTemple;
     private bool m_InsideStateInitialized;
     private bool m_TeleportPending;
@@ -54,7 +53,7 @@ public class InsideTempleTrigger : UdonSharpBehaviour
     {
         if (other == null) { return; }
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) { return; }
         if (!entity.Piloting && !entity.Passenger) { return; }
 
@@ -216,7 +215,7 @@ public class InsideTempleTrigger : UdonSharpBehaviour
         }
     }
 
-    private void _TeleportLocalVehicle(SaccEntity entity)
+    private void _TeleportLocalVehicle(AztecTruck entity)
     {
         if (entity == null) { return; }
 
@@ -231,69 +230,11 @@ public class InsideTempleTrigger : UdonSharpBehaviour
             + frameRotation * (vehicleTransform.position - playerPosition);
         Quaternion targetVehicleRotation = frameRotation * vehicleTransform.rotation;
 
-        if (!Networking.IsOwner(entity.gameObject))
-        {
-            Networking.SetOwner(this.m_LocalPlayer, entity.gameObject);
-        }
-
-        Rigidbody vehicleRigidbody = entity.GetComponent<Rigidbody>();
-        Vector3 targetVelocity = Vector3.zero;
-        Vector3 targetAngularVelocity = Vector3.zero;
-        if (vehicleRigidbody != null && !vehicleRigidbody.isKinematic)
-        {
-            targetVelocity = frameRotation * vehicleRigidbody.velocity;
-            targetAngularVelocity = frameRotation * vehicleRigidbody.angularVelocity;
-        }
-
-        vehicleTransform.position = targetVehiclePosition;
-        vehicleTransform.rotation = targetVehicleRotation;
-
-        if (vehicleRigidbody != null)
-        {
-            vehicleRigidbody.position = targetVehiclePosition;
-            vehicleRigidbody.rotation = targetVehicleRotation;
-            if (!vehicleRigidbody.isKinematic)
-            {
-                vehicleRigidbody.velocity = targetVelocity;
-                vehicleRigidbody.angularVelocity = targetAngularVelocity;
-            }
-            else
-            {
-                vehicleRigidbody.Sleep();
-            }
-        }
+        entity.MoveThroughTemple(targetVehiclePosition, targetVehicleRotation, frameRotation);
 
         if (this.m_OcclusionManager != null)
         {
             this.m_OcclusionManager._TickInternal();
-        }
-        this._ResetGroundVehicleWheels(entity);
-    }
-
-    private void _ResetGroundVehicleWheels(SaccEntity entity)
-    {
-        SaccGroundVehicle groundVehicle = entity.GetComponent<SaccGroundVehicle>();
-        if (groundVehicle == null)
-        {
-            groundVehicle = entity.GetComponentInChildren<SaccGroundVehicle>();
-        }
-        if (groundVehicle == null) { return; }
-
-        this._ResetWheelArray(groundVehicle.DriveWheels);
-        this._ResetWheelArray(groundVehicle.SteerWheels);
-        this._ResetWheelArray(groundVehicle.OtherWheels);
-    }
-
-    private void _ResetWheelArray(UdonSharpBehaviour[] wheels)
-    {
-        if (wheels == null) { return; }
-
-        for (int wheelIndex = 0; wheelIndex < wheels.Length; wheelIndex++)
-        {
-            UdonSharpBehaviour wheel = wheels[wheelIndex];
-            if (wheel == null) { continue; }
-
-            wheel.SendCustomEvent("ResetAfterTeleport");
         }
     }
 

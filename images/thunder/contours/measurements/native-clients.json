@@ -1,0 +1,72 @@
+[
+  {
+    "name": "output_log_2026-12-02_13-26-43.txt",
+    "samples": 25,
+    "seats": [
+      1.0
+    ],
+    "authority": [
+      "False"
+    ],
+    "distinctSteer": 3,
+    "splitSamples": 9,
+    "hubRange": [
+      0.3800743,
+      0.5762573
+    ],
+    "wheelSpinSamples": 9,
+    "pinError": 6.151015e-05,
+    "yawError": 0.0,
+    "pedestalRange": [
+      0.038,
+      0.038
+    ],
+    "ammo": [
+      900.0,
+      827.0
+    ],
+    "hookStates": [
+      0.0,
+      2.0
+    ],
+    "stowedAfterAttach": true,
+    "cableVisibilityConsistent": true,
+    "halt": 0
+  },
+  {
+    "name": "output_log_2026-12-02_13-27-12.txt",
+    "samples": 25,
+    "seats": [
+      0.0
+    ],
+    "authority": [
+      "True"
+    ],
+    "distinctSteer": 3,
+    "splitSamples": 9,
+    "hubRange": [
+      0.3800743,
+      0.5816395
+    ],
+    "wheelSpinSamples": 13,
+    "pinError": 6.103516e-05,
+    "yawError": 0.01978234,
+    "pedestalRange": [
+      0.038,
+      0.9364872
+    ],
+    "ammo": [
+      900.0,
+      827.0
+    ],
+    "hookStates": [
+      0.0,
+      1.0,
+      2.0,
+      3.0
+    ],
+    "stowedAfterAttach": true,
+    "cableVisibilityConsistent": true,
+    "halt": 0
+  }
+]

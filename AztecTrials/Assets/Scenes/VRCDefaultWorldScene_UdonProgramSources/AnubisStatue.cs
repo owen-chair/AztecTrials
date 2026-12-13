@@ -1,7 +1,6 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
-using SaccFlightAndVehicles;
 using VRC.Udon;
 
 public class AnubisStatue : UdonSharpBehaviour
@@ -49,7 +48,7 @@ public class AnubisStatue : UdonSharpBehaviour
 
     [Header("Vehicles")]
     [Tooltip("Vehicles to check. If any vehicle is within radius of the plate, the statue rotates to the target.")]
-    public SaccEntity[] m_Vehicles;
+    public AztecTruck[] m_Vehicles;
 
     [Header("FX")]
     [Tooltip("Optional. Disabled by default. Enabled while the statue is moving back to origin (off plate, not yet at 0).")]
@@ -137,7 +136,7 @@ public class AnubisStatue : UdonSharpBehaviour
         int len = m_Vehicles.Length;
         for (int i = 0; i < len; i++)
         {
-            SaccEntity ent = m_Vehicles[i];
+            AztecTruck ent = m_Vehicles[i];
             if (ent == null) continue;
 
             Vector3 d = ent.transform.position - platePos;

@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Forest soil
+  m_Shader: {fileID: 4800000, guid: 7c9241f7ec181414bb930ae08c87bcd0, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _ROAD_FOREST
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _EveningCanopy:
+        m_Texture: {fileID: 2800000, guid: 969c9e9f3253a334fb4ad28aa9c74b77, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LeafPenumbra:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: f1f6e299fae8a244aa31a7d1e0714765, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoadCanopy:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RootsTex:
+        m_Texture: {fileID: 2800000, guid: f1f6e299fae8a244aa31a7d1e0714765, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SplatMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TexB:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TexG:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TexR:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Cull: 2
+    - _Cutoff: 0.5
+    - _Cutout: 0
+    - _Gain: 1
+    - _Road: 3
+    - _RootFullAngle: 36.1
+    - _RootStartAngle: 0
+    - _RootsTriplanarTiling: 0.15
+    - _TriplanarBlendSharpness: 16
+    m_Colors:
+    - _CanopyHeight: {r: 44, g: 224, b: -2.936461, a: -0.45458856}
+    - _CanopyMapST: {r: 0.0009259259, g: 0.0005387931, b: 0.2, a: 0.28448275}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _RoadMapST: {r: 1, g: 1, b: 0, a: 0}
+    - _RoadSun: {r: -0.9366116, g: 0.31895933, b: -0.14499526, a: 0}
+  m_BuildTextureStacks: []

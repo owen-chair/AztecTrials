@@ -1,0 +1,44 @@
+{
+  "groups": [
+    {
+      "group": "cab",
+      "baseline_typical_feature_median": 51.14430646396596,
+      "after_typical_feature_median": 25.433019681040996,
+      "baseline_typical_feature_p90": 60.26635371958034,
+      "after_typical_feature_p90": 29.064844427342077,
+      "features": 6
+    },
+    {
+      "group": "shoulders",
+      "baseline_typical_feature_median": 51.401521072680175,
+      "after_typical_feature_median": 5.305253175911208,
+      "baseline_typical_feature_p90": 56.59682600344613,
+      "after_typical_feature_p90": 10.933610470522996,
+      "features": 5
+    },
+    {
+      "group": "fascia",
+      "baseline_typical_feature_median": 37.90600165042771,
+      "after_typical_feature_median": 1.4678276912202344,
+      "baseline_typical_feature_p90": 68.41708708822001,
+      "after_typical_feature_p90": 3.6207176427382604,
+      "features": 5
+    },
+    {
+      "group": "arches",
+      "baseline_typical_feature_median": 43.50209292920233,
+      "after_typical_feature_median": 12.056722465252587,
+      "baseline_typical_feature_p90": 57.89708566430845,
+      "after_typical_feature_p90": 16.57589462242924,
+      "features": 4
+    },
+    {
+      "group": "side",
+      "baseline_typical_feature_median": 41.65079338325995,
+      "after_typical_feature_median": 22.516128996359896,
+      "baseline_typical_feature_p90": 42.496980009075415,
+      "after_typical_feature_p90": 23.92822042852449,
+      "features": 2
+    }
+  ]
+}

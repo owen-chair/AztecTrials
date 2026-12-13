@@ -11,6 +11,15 @@ AztecTrials/[Ll]ogs/
 AztecTrials/[Uu]ser[Ss]ettings/
 AztecTrials/[Mm]emoryCaptures/
 AztecTrials/[Rr]ecordings/
+AztecTrials/ClientSimStorage/
+AztecTrials/Assets/StreamingAssets/aa/
+AztecTrials/Assets/StreamingAssets/aa.meta
+AztecTrials/Assets/_Recovery/
+AztecTrials/Assets/_Recovery.meta
+
+# Restored locally from the official VRChat SDK by AztecTruckStationSdk.
+/AztecTrials/Assets/Models/AztecThunder/Station SDK/
+/AztecTrials/Assets/Models/AztecThunder/Station SDK.meta
 
 # Visual Studio / Rider
 AztecTrials/.vs/
@@ -48,9 +57,15 @@ AztecTrials/Assets/Plugins/Editor/JetBrains*
 sysinfo.txt
 
 # Build outputs
+/[Bb]uilds/
+*.vrcw
+*.vrca
 *.apk
 *.aab
 *.unitypackage
+*.log
+*.blend[0-9]*
+*.bak
 
 # Addressables cache
 AztecTrials/Assets/AddressableAssetsData/*/BuildScriptFastMode.cache
@@ -74,6 +89,9 @@ Desktop.ini
 
 __pycache__/
 *.pyc
+.ruff_cache/
+.pytest_cache/
+.venv/
 
 # =========================
 # Node
@@ -94,6 +112,12 @@ secrets.*
 *.secrets
 *.private
 *.local
+*.client-key
+credentials.txt
+*.pfx
+*.p12
+*.jks
+*.keystore
 
 *.pem
 *.key
@@ -108,22 +132,22 @@ privkey.pem
 fullchain.pem
 
 # =========================
-# Deploy Artifacts
+# Retired services and local deployment data
 # =========================
 
-/backups/
-**/backups/
-
-deploy/*.tgz
-deploy/*.tar
-deploy/*.tar.gz
-deploy/*.zip
-
-deploy/*.local.ps1
-deploy/*.local.sh
-deploy/*.local.env
-deploy/*.override.ps1
-deploy/*.override.sh
+/AdminWebApp/
+/Server/
+/deploy/
+/monitoring/
+/AztecTrials/go.work*
+/AztecTrials/Assets/AdminWebApp/
+/AztecTrials/Assets/AdminWebApp.meta
+/AztecTrials/Assets/Server/
+/AztecTrials/Assets/Server.meta
+[Bb]ackups/
+*.dump
+*.sql.gz
+*.mmdb
 
 # =========================
 # Databases
@@ -132,17 +156,10 @@ deploy/*.override.sh
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
 
-*.md
-
-# =========================
-# VRChat ClientSim
-# =========================
-
-AztecTrials/ClientSimStorage/
-
-# =========================
-# MaxMind
-# =========================
-
-Server/Maxmind/*.mmdb
+# Local notes generated alongside art sources and image measurements
+/ArtSource/**/*.md
+/images/**/measurements/*.md

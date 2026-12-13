@@ -1,7 +1,6 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
-using SaccFlightAndVehicles;
 using VRC.SDKBase;
 using VRC.Udon;
 
@@ -53,22 +52,13 @@ public class LocalBoulderRunOnce : UdonSharpBehaviour
     public AudioSource m_RollingAudio;
 
     [Header("Collision Damage")]
-    [Tooltip("If true, colliding with a SaccEntity will deal damage (sync'd) and typically explode SAV vehicles.")]
+    [Tooltip("Apply collision damage on the struck truck's owner.")]
     public bool m_DamageSaccEntities = true;
 
-    [Tooltip("If true, only the collided vehicle's owner will send the damage event (prevents multiple clients from spamming damage).")]
-    public bool m_OnlyVehicleOwnerSendsDamage = true;
-
-    [HideInInspector]
-    public bool m_OnlyMasterSendsDamage = false;
-
-    [Tooltip("Damage amount sent to SaccEntity.SendDamageEvent. Large values will instantly explode most vehicles.")]
+    [Tooltip("Damage to apply to the struck truck. A full-health Thunder has 1,000 hull points.")]
     public float m_CollisionDamage = 999999f;
 
-    [Tooltip("Weapon type byte passed to SendDamageEvent (SAV default weapon type is typically 1).")]
-    public byte m_CollisionWeaponType = 1;
-
-    [Tooltip("Seconds to ignore repeated collisions with the same SaccEntity.")]
+    [Tooltip("Seconds to ignore repeated collisions with the same AztecTruck.")]
     public float m_CollisionDamageCooldownSeconds = 0.25f;
 
     [System.NonSerialized] private bool _cached;
@@ -104,7 +94,7 @@ public class LocalBoulderRunOnce : UdonSharpBehaviour
     [System.NonSerialized] private double _rotAccumZ;
 
     [System.NonSerialized] private float _lastCollisionDamageTime;
-    [System.NonSerialized] private SaccEntity _lastDamagedEntity;
+    [System.NonSerialized] private AztecTruck _lastDamagedEntity;
 
     [System.NonSerialized] private bool _hasPoseTick;
     [System.NonSerialized] private long _lastPoseTick;
@@ -912,15 +902,15 @@ public class LocalBoulderRunOnce : UdonSharpBehaviour
         }
     }
 
-    private void _TryDamageSaccEntityFromCollider(Collider other)
+    private void _TryDamageTruckFromCollider(Collider other)
     {
         if (!m_DamageSaccEntities) return;
         if (other == null) return;
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) return;
 
-        if (m_OnlyVehicleOwnerSendsDamage && !Networking.IsOwner(entity.gameObject)) return;
+        if (!entity.IsOwner) return;
 
         float now = Time.time;
         float cd = m_CollisionDamageCooldownSeconds;
@@ -933,7 +923,7 @@ public class LocalBoulderRunOnce : UdonSharpBehaviour
         if (!IsFinite(dmg)) dmg = 999999f;
         if (dmg <= 0f) return;
 
-        entity.SendCustomNetworkEvent(VRC.Udon.Common.Interfaces.NetworkEventTarget.All, nameof(SaccEntity.SendDamageEvent), dmg, m_CollisionWeaponType);
+        entity.ReceiveWorldDamage(dmg);
 
         _lastDamagedEntity = entity;
         _lastCollisionDamageTime = now;
@@ -942,6 +932,6 @@ public class LocalBoulderRunOnce : UdonSharpBehaviour
     private void OnCollisionEnter(Collision collision)
     {
         if (collision == null) return;
-        _TryDamageSaccEntityFromCollider(collision.collider);
+        _TryDamageTruckFromCollider(collision.collider);
     }
 }

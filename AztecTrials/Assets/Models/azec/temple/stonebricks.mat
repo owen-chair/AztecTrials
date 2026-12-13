@@ -13,6 +13,7 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _OCCLUSIONMAP
+  - _TEMPLE_GROUND_SKY
   m_InvalidKeywords:
   - _ENABLE_GEOMETRIC_SPECULAR_AA
   - _SPECULARHIGHLIGHTS_OFF
@@ -83,6 +84,7 @@ Material:
     - _SpecularAAThreshold: 0.2
     - _SpecularHighlights: 0
     - _SrcBlend: 1
+    - _TempleGroundSky: 1
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:

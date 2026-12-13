@@ -1,9 +1,8 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 using VRC.Udon;
-using SaccFlightAndVehicles;
 using VRC.SDK3.StringLoading;
 using VRC.Udon.Common.Interfaces;
 
@@ -13,6 +12,9 @@ public class GenericMetric : UdonSharpBehaviour
     [Tooltip("Full genericMetric URL (set in inspector), e.g. https://host/metrics/genericMetric/{base64_json} (with required 15th-char 'a' marker)")]
     [SerializeField]
     private VRCUrl m_GenericMetricUrl;
+
+    public timestarttrigger hazardClock;
+    public int hazardIndex;
 
     [Header("Trigger")]
     [Tooltip("If true, sends only once per instance (per client)")]
@@ -65,11 +67,11 @@ public class GenericMetric : UdonSharpBehaviour
         if (_localPlayer == null) _localPlayer = Networking.LocalPlayer;
         if (_localPlayer == null) return;
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) return;
 
         // These flags are local-only per SAV.
-        if (!entity.InVehicle && !entity.Using && !entity.Passenger && !entity.Piloting)
+        if (!entity.InVehicle)
         {
             return;
         }
@@ -81,6 +83,7 @@ public class GenericMetric : UdonSharpBehaviour
 
         // Only send once per "entry"; re-arm once the player fully exits.
         if (_insideCount != 1) return;
+        if (hazardClock) hazardClock.RecordHazard(hazardIndex);
         if (_sentThisEntry) return;
         if (_metricRequestScheduled) return;
 
@@ -96,7 +99,7 @@ public class GenericMetric : UdonSharpBehaviour
 
         // Only count exits for colliders that belong to a SAV vehicle.
         // This keeps the re-arm behavior aligned with the same vehicle-gated entry rule.
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) return;
 
         _lastTriggerEventTime = Time.time;

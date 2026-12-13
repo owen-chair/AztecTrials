@@ -1,0 +1,87 @@
+{
+  "reference": {
+    "name": "codex-clipboard-9e3c795f-9089-4c5e-8b0a-cc3c6343242a.png",
+    "size_bytes": 2779899,
+    "sha256": "d44649c125b79472cec664d7b31c45527daaf880660cb41bd2a6ca02c68b63bd"
+  },
+  "reference_trace": {
+    "name": "reference-lines.json",
+    "size_bytes": 18392,
+    "sha256": "1744af5656a148af2b3212fce3683ab1bfc81f44c66edb86b2fba6ea9c0a7db7"
+  },
+  "locked_camera": {
+    "name": "camera.json",
+    "size_bytes": 3013,
+    "sha256": "9136bdfb120767b21659253ddddcce46bad7c2a39bf3df82ca3df43df0808e59"
+  },
+  "baseline_mesh_walks": {
+    "name": "baseline-walks.json",
+    "size_bytes": 44749,
+    "sha256": "2ea43e36a6f7360ce8e48e176857389fffb7b70d3ded0035127356578e537850"
+  },
+  "release_mesh_walks": {
+    "name": "release-walks.json",
+    "size_bytes": 41637,
+    "sha256": "d99697efc4a39d64f750f2e01d7c51cf6328dbdf4d92ca8882837aaa383bfe68"
+  },
+  "before_target": {
+    "name": "target.jpg",
+    "size_bytes": 187709,
+    "sha256": "7dcf450ae7ea4fd98d27e2358679f2ff77ab32c431e7ea1990ca6bdd0e181a2f"
+  },
+  "before_side": {
+    "name": "side.jpg",
+    "size_bytes": 144432,
+    "sha256": "09a6db7116b7838824c93667e46fbf5a3da722fbb655728ef8a57249010837e3"
+  },
+  "before_clay-target": {
+    "name": "clay-target.jpg",
+    "size_bytes": 154341,
+    "sha256": "a757de2dc0ecdf80aa7a2f61aa07ba85e2745c27fe15b28a3b0ad3a32769c082"
+  },
+  "before_clay-front": {
+    "name": "clay-front.jpg",
+    "size_bytes": 114941,
+    "sha256": "ff1f01433c1bce4b820a90aec2e3a174729977ea5d3a666cc0bc9a6783e60f48"
+  },
+  "before_clay-side": {
+    "name": "clay-side.jpg",
+    "size_bytes": 131868,
+    "sha256": "f382ec786986c1e74e6a374a45ed3b81f656ae60603d79469ef5eca212d5a26b"
+  },
+  "release_target": {
+    "name": "target.jpg",
+    "size_bytes": 186623,
+    "sha256": "9133b11d34bae44addfbf1cee81984a5e861de00b9d101f6821ed63445130737"
+  },
+  "release_side": {
+    "name": "side.jpg",
+    "size_bytes": 142185,
+    "sha256": "1e9f8a50b3003b5bed5191525b424a3fe5cd7b8ed666a3eb1026e378c3369c2c"
+  },
+  "release_clay-target": {
+    "name": "clay-target.jpg",
+    "size_bytes": 155787,
+    "sha256": "04945c7e94d5fc90c7542bf1ae12076c265b46fef43734da96c3115ff31d8225"
+  },
+  "release_clay-front": {
+    "name": "clay-front.jpg",
+    "size_bytes": 118401,
+    "sha256": "65bf726ea0c04a5c7e7cc61bd1ed71248cfd05a478b37f0e238bdd94f13e6a7d"
+  },
+  "release_clay-side": {
+    "name": "clay-side.jpg",
+    "size_bytes": 126467,
+    "sha256": "e3ad0747b8f138de5b9a27d2d481cbdf6a65753a63a1959a8487b2e33934a203"
+  },
+  "release_blend": {
+    "name": "Thunder.blend",
+    "size_bytes": 2162759,
+    "sha256": "a8a198604fe51e02dd7dfb941c7da9d8b39dc4dc693d6373e737f1125268fbec"
+  },
+  "release_fbx": {
+    "name": "Thunder.fbx",
+    "size_bytes": 2120028,
+    "sha256": "32b430bb9695ecd88e6e0a81e52f89c5ef85877bbcdae52665148be200ca86e9"
+  }
+}

@@ -112,16 +112,8 @@ namespace SaccFlightAndVehicles
         public float SkidLength_SmoothStep = 0.11f;
         private bool SyncSkid_Running;
         private bool SkidLength_SkiddingLast;
-        private float lastSync;
-
-        private const float _SkidNetKeepAliveSeconds = 1.5f;
         private const float _SkidNetStaleSeconds = 2.25f;
-        private const byte _SkidMaxLevel = 3;
-        private byte _skidPackedLastSent;
-        private bool _skidWasSkiddingLastSent;
         private float _lastNetSkidUpdateTime;
-
-        private byte _skidLevelOwner;
 
         private void OnDisable()
         {
@@ -205,48 +197,6 @@ namespace SaccFlightAndVehicles
         public bool CurrentlyDistant = true;
 
         // Per-wheel player proximity cache (avoid GetPlayers every frame).
-        private const float _NearPlayerRadius = 250f;
-        private const float _NearPlayerRadiusSqr = _NearPlayerRadius * _NearPlayerRadius;
-        private const float _PlayerCacheRefreshSeconds = 0.5f;
-        [System.NonSerialized] private VRCPlayerApi[] _playerCache;
-        [System.NonSerialized] private float _nextPlayerCacheRefresh;
-        [System.NonSerialized] private bool _cachedAnyOtherPlayerNear;
-
-        private void _UpdateAnyOtherPlayerNearCache(Vector3 center)
-        {
-            float now = Time.time;
-            if (now < _nextPlayerCacheRefresh) { return; }
-            _nextPlayerCacheRefresh = now + _PlayerCacheRefreshSeconds;
-
-            int count = VRCPlayerApi.GetPlayerCount();
-            if (count <= 0)
-            {
-                _cachedAnyOtherPlayerNear = false;
-                return;
-            }
-            if (_playerCache == null || _playerCache.Length != count)
-            {
-                _playerCache = new VRCPlayerApi[count];
-            }
-            _playerCache = VRCPlayerApi.GetPlayers(_playerCache);
-
-            bool anyNear = false;
-            for (int i = 0; i < _playerCache.Length; i++)
-            {
-                VRCPlayerApi p = _playerCache[i];
-                if (!Utilities.IsValid(p)) { continue; }
-                // Wheels are owned by the vehicle owner; ignore local so "only owner nearby" throttles.
-                if (p.isLocal) { continue; }
-                Vector3 dp = p.GetPosition() - center;
-                if (dp.sqrMagnitude <= _NearPlayerRadiusSqr)
-                {
-                    anyNear = true;
-                    break;
-                }
-            }
-            _cachedAnyOtherPlayerNear = anyNear;
-        }
-
         [System.NonSerialized] private Transform _selfTransform;
         [System.NonSerialized] private float _cosMaxParkingIncline;
         [System.NonSerialized] private Collider _surfaceColliderLast;
@@ -411,10 +361,7 @@ namespace SaccFlightAndVehicles
             SkidSound_Min_THREEQUARTER = SkidSound_Min * .75f;
             SkidSound_Min_TWOTHRID = SkidSound_Min * .66f;
 
-            _skidPackedLastSent = 0;
-            _skidWasSkiddingLastSent = false;
             _lastNetSkidUpdateTime = Time.time;
-            _skidLevelOwner = 0;
             WheelRenderer = SGVControl.MainObjectRenderer;
             if (!WheelRenderer)
             {
@@ -898,7 +845,6 @@ namespace SaccFlightAndVehicles
             if (Sleeping) return;
 
             _tmpNow = Time.time;
-            _tmpVisible = WheelRenderer && WheelRenderer.isVisible;
 
             if (IsOwner)
             {
@@ -906,6 +852,7 @@ namespace SaccFlightAndVehicles
                 if (_tmpNow >= _nextOwnerLateUpdateTime)
                 {
                     _nextOwnerLateUpdateTime = _tmpNow + _OwnerLateUpdateInterval;
+                    _tmpVisible = WheelRenderer && WheelRenderer.isVisible;
                     OwnerLateUpdate();
                 }
             }
@@ -915,6 +862,7 @@ namespace SaccFlightAndVehicles
                 if (_tmpNow >= _nextNonOwnerLateUpdateTime)
                 {
                     _nextNonOwnerLateUpdateTime = _tmpNow + _NonOwnerLateUpdateInterval;
+                    _tmpVisible = WheelRenderer && WheelRenderer.isVisible;
                     NonOwnerLateUpdate();
                 }
             }
@@ -960,64 +908,9 @@ namespace SaccFlightAndVehicles
 
         private void OwnerLateUpdate()
         {
-            // Sync is only used for skid effects; if they're disabled, don't spend bandwidth.
-            float effectiveSyncInterval = SyncInterval;
-            Vector3 center = (SGVControl && SGVControl.VehicleTransform) ? SGVControl.VehicleTransform.position : (_selfTransform ? _selfTransform.position : transform.position);
-
-            // Avoid per-wheel GetPlayers() scans: reuse the per-vehicle proximity cache when available.
-            bool anyOtherPlayerNear = false;
-            if (SGVControl != null)
-            {
-                anyOtherPlayerNear = SGVControl.CachedAnyOtherPlayerNearWheels;
-            }
-            else
-            {
-                _UpdateAnyOtherPlayerNearCache(center);
-                anyOtherPlayerNear = _cachedAnyOtherPlayerNear;
-            }
-
-            if (!anyOtherPlayerNear)
-            {
-                effectiveSyncInterval = Mathf.Max(effectiveSyncInterval, 1f);
-            }
-
-            if (!DisableEffects)
-            {
-                // Coarse skid level prevents continuous resync spam during long burnouts.
-                byte packedNow = ComputeSkidLevel(SkidLength);
-                bool skiddingNow = packedNow != 0;
-
-                bool shouldSend = false;
-
-                // Always send a stop packet promptly when we transition out of skidding.
-                if (_skidWasSkiddingLastSent && !skiddingNow)
-                {
-                    packedNow = 0;
-                    shouldSend = true;
-                }
-                else
-                {
-                    if (packedNow != _skidPackedLastSent)
-                    {
-                        // Only rate-limit while actively skidding (or just after).
-                        if (_tmpNow - lastSync > effectiveSyncInterval) { shouldSend = true; }
-                    }
-                    else if (skiddingNow)
-                    {
-                        // Keepalive so remotes don't stale-stop during long steady burnouts.
-                        if ((_tmpNow - lastSync) > _SkidNetKeepAliveSeconds) { shouldSend = true; }
-                    }
-                }
-
-                if (shouldSend)
-                {
-                    lastSync = _tmpNow;
-                    SkidPacked = packedNow;
-                    _skidPackedLastSent = packedNow;
-                    _skidWasSkiddingLastSent = skiddingNow;
-                    //RequestSerialization();
-                }
-            }
+            // Skid packet sends were disabled in this world. Do not run per-wheel
+            // proximity scans, packing and send timers for packets we never send.
+            // Keep the synced field and receiver for existing program-asset compatibility.
             SkidLength_Smoothed = SkidLength;
             if (_tmpVisible) { RotateWheelOwner(); }
         }
@@ -1109,11 +1002,7 @@ namespace SaccFlightAndVehicles
             if (IsOwner && !DisableEffects)
             {
                 SkidLength_SkiddingLast = false;
-                lastSync = Time.time;
                 SkidPacked = 0;
-                _skidPackedLastSent = 0;
-                _skidWasSkiddingLastSent = false;
-                //RequestSerialization();
             }
         }
         public void WakeUp()
@@ -1287,22 +1176,6 @@ namespace SaccFlightAndVehicles
                 SyncSkid_Running = true;
                 SyncSkid();
             }
-        }
-
-        private byte ComputeSkidLevel(float skidLen)
-        {
-            // Big bucket thresholds so the value stays stable during burnouts.
-            if (skidLen <= SkidSound_Min_THREEQUARTER) { _skidLevelOwner = 0; return 0; }
-
-            // Use thresholds relative to SkidSound_Min so tuning stays intuitive.
-            float over = skidLen - SkidSound_Min;
-            byte lvl;
-            if (over <= 2f) { lvl = 1; }
-            else if (over <= 7f) { lvl = 2; }
-            else { lvl = 3; }
-
-            _skidLevelOwner = lvl;
-            return lvl;
         }
 
         private float SkidLevelToSkidLength(byte level)

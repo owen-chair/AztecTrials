@@ -1,9 +1,8 @@
-﻿using UdonSharp;
+using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 using VRC.Udon;
 using VRC.SDK3.UdonNetworkCalling;
-using SaccFlightAndVehicles;
 
 [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
 public class BreakableEntity : UdonSharpBehaviour
@@ -177,6 +176,11 @@ public class BreakableEntity : UdonSharpBehaviour
         if (!_CanObjectDamageUs(other)) { return; }
 
         _HandleIncomingDamage(damage, weaponType);
+    }
+
+    public void TruckRoundHit()
+    {
+        if (!DisableBulletHitEvent && gameObject.activeInHierarchy) _HandleIncomingDamage(10f, 1);
     }
 
     private void _HandleIncomingDamage(float damage, byte weaponType)
@@ -380,32 +384,5 @@ public class BreakableEntity : UdonSharpBehaviour
         return true;
     }
 
-    private static SaccEntity _FindEnemyEntityControl(GameObject damagingObject)
-    {
-        if (!damagingObject) { return null; }
-
-        GameObject enemyObj = damagingObject;
-        SaccEntity enemy = enemyObj.GetComponent<SaccEntity>();
-        while (!enemy && enemyObj.transform.parent)
-        {
-            enemyObj = enemyObj.transform.parent.gameObject;
-            enemy = enemyObj.GetComponent<SaccEntity>();
-        }
-        if (enemy) { return enemy; }
-
-        enemyObj = damagingObject;
-        UdonBehaviour enemyUdon = (UdonBehaviour)enemyObj.GetComponent(typeof(UdonBehaviour));
-        while (!enemyUdon && enemyObj.transform.parent)
-        {
-            enemyObj = enemyObj.transform.parent.gameObject;
-            enemyUdon = (UdonBehaviour)enemyObj.GetComponent(typeof(UdonBehaviour));
-        }
-        if (enemyUdon)
-        {
-            object ec = enemyUdon.GetProgramVariable("EntityControl");
-            if (ec != null) { return (SaccEntity)ec; }
-        }
-        return null;
-    }
 
 }

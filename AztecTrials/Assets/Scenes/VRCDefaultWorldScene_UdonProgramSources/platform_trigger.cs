@@ -1,10 +1,9 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 using VRC.Udon;
 using Miner28.UdonUtils.Network;
-using SaccFlightAndVehicles;
 
 public class platform_trigger : NetworkInterface
 {
@@ -102,23 +101,21 @@ public class platform_trigger : NetworkInterface
         if (this.m_TriggeredGlobally) { return; }
         if (other == null) { return; }
 
-        SaccEntity entity = GetSaccEntity(other.transform);
+        AztecTruck entity = GetTruck(other.transform);
         if (entity == null) { return; }
 
         // Only the player driving the vehicle should trigger the behaviour.
         if (!entity.Occupied) { return; }
-        if (!entity.Using) { return; }
+        if (!entity.Piloting) { return; }
 
         this.m_TriggeredLocally = true;
-        entity.EntityRespawn();
+        entity.RespawnAt(entity.RespawnPoint);
         this._OnLocalPlayerTriggered();
     }
 
-    private SaccEntity GetSaccEntity(Transform collisionTransform)
+    private AztecTruck GetTruck(Transform collisionTransform)
     {
         if (collisionTransform == null) { return null; }
-        Transform directParent = collisionTransform.parent;
-        if (directParent == null) { return null; }
-        return directParent.GetComponent<SaccEntity>();
+        return collisionTransform.GetComponentInParent<AztecTruck>();
     }
 }

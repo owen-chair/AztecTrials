@@ -283,9 +283,13 @@ public class OcclusionManager : UdonSharpBehaviour
     private int FindHighestPriorityDisableSource(int areaCount)
     {
         int bestIndex = -1;
-
-        for (int i = 0; i < areaCount; i++)
+        // Only a source with an outgoing link can suppress another room.
+        // Avoid rescanning all forest and tunnel areas for each overlapping AABB.
+        int count = Mathf.Min(m_AlwaysDisableLinkSourceAreaIndices.Length, m_AlwaysDisableLinkTargetAreaIndices.Length);
+        for (int link = 0; link < count; link++)
         {
+            int i = m_AlwaysDisableLinkSourceAreaIndices[link];
+            if (i < 0 || i >= areaCount) continue;
             if (!_areaCanProcessLinks[i]) continue;
             if (_areaDisableSourceResolved[i]) continue;
             if (bestIndex < 0 || IsAreaHigherPriority(i, bestIndex)) bestIndex = i;

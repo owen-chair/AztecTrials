@@ -88,4 +88,7 @@ Material:
     m_Colors:
     - _Color: {r: 1, g: 0.9385965, b: 0.81578946, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _ExteriorDiffuse: {r: 2.84, g: 2.45, b: 2.96, a: 1}
+    - _ExteriorJambs: {r: 0.2251, g: 0.8638, b: 24, a: 0.57}
+    - _ExteriorLightGradient: {r: -0.19, g: 0.25, b: 0.921, a: 0}
   m_BuildTextureStacks: []

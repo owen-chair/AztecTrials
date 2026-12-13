@@ -8,7 +8,6 @@ using VRC.SDKBase;
 public class CheckpointUnlockTriggerEditor : Editor
 {
     private const string PrefServerBase = "BuggyPyramid.CheckpointUnlock.ServerBase";
-    private const string PrefClientKey = "BuggyPyramid.CheckpointUnlock.ClientKey";
     private const string PrefCheckpointName = "BuggyPyramid.CheckpointUnlock.CheckpointName";
 
     private static readonly string[] CheckpointNames =
@@ -24,14 +23,13 @@ public class CheckpointUnlockTriggerEditor : Editor
         DrawDefaultInspector();
 
         EditorGUILayout.Space(12);
+        EditorGUILayout.HelpBox("URLs use a placeholder. The local scoreboard key is added at build time.", MessageType.Info);
         EditorGUILayout.LabelField("Metrics URL Generator", EditorStyles.boldLabel);
 
         string serverBase = EditorPrefs.GetString(PrefServerBase, "http://localhost:8080");
-        string clientKey = EditorPrefs.GetString(PrefClientKey, "VRC_PUBLIC_CLIENT_KEY_PLACEHOLDER_0000");
         string checkpointName = EditorPrefs.GetString(PrefCheckpointName, CheckpointNames[0]);
 
         serverBase = EditorGUILayout.TextField("Server Base", serverBase);
-        clientKey = EditorGUILayout.TextField("Client Key", clientKey);
 
         int selectedIndex = Array.IndexOf(CheckpointNames, checkpointName);
         if (selectedIndex < 0) selectedIndex = 0;
@@ -39,15 +37,14 @@ public class CheckpointUnlockTriggerEditor : Editor
         checkpointName = CheckpointNames[selectedIndex];
 
         EditorPrefs.SetString(PrefServerBase, serverBase);
-        EditorPrefs.SetString(PrefClientKey, clientKey);
         EditorPrefs.SetString(PrefCheckpointName, checkpointName);
 
-        bool disabled = string.IsNullOrWhiteSpace(serverBase) || string.IsNullOrWhiteSpace(clientKey) || string.IsNullOrWhiteSpace(checkpointName);
+        bool disabled = string.IsNullOrWhiteSpace(serverBase) || string.IsNullOrWhiteSpace(checkpointName);
         using (new EditorGUI.DisabledScope(disabled))
         {
             if (GUILayout.Button("Generate & Set Checkpoint URL"))
             {
-                GenerateAndSetUrl((CheckpointUnlockTrigger)target, serverBase, clientKey, checkpointName);
+                GenerateAndSetUrl((CheckpointUnlockTrigger)target, serverBase, AztecScoreboardBuild.Placeholder, checkpointName);
             }
         }
 
@@ -83,7 +80,7 @@ public class CheckpointUnlockTriggerEditor : Editor
         so.ApplyModifiedProperties();
 
         EditorUtility.SetDirty(trigger);
-        Debug.Log("[CheckpointUnlockTriggerEditor] Set checkpoint unlock URL on " + trigger.name + ": " + fullUrl);
+        Debug.Log("[CheckpointUnlockTriggerEditor] Set checkpoint unlock URL on " + trigger.name);
     }
 
     private static string EscapeJson(string value)

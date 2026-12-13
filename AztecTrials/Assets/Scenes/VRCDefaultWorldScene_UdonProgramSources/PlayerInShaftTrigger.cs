@@ -1,10 +1,9 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDK3.Data;
 using VRC.SDKBase;
 using Miner28.UdonUtils.Network;
-using SaccFlightAndVehicles;
 
 public class PlayerInShaftTrigger : NetworkInterface
 {
@@ -39,7 +38,7 @@ public class PlayerInShaftTrigger : NetworkInterface
     private float m_LocalFallbackStartTime;
 
     private bool m_LocalPlayerInsideTrigger;
-    private SaccEntity m_LocalVehicleInsideTrigger;
+    private AztecTruck m_LocalVehicleInsideTrigger;
     private int m_LocalVehicleColliderCount;
     private bool m_LocalEntryHandled;
 
@@ -94,7 +93,7 @@ public class PlayerInShaftTrigger : NetworkInterface
     {
         if (other == null) { return; }
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) { return; }
         if (!entity.Piloting && !entity.Passenger) { return; }
 
@@ -113,7 +112,7 @@ public class PlayerInShaftTrigger : NetworkInterface
     {
         if (other == null) { return; }
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) { return; }
         if (entity != this.m_LocalVehicleInsideTrigger) { return; }
 

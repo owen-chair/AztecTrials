@@ -8,11 +8,11 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: TempleDirtTerrainMEsh
-  m_Shader: {fileID: 4800000, guid: f32df1d1c01f2e64f90cde35460c792a, type: 3}
+  m_Shader: {fileID: 4800000, guid: 7c9241f7ec181414bb930ae08c87bcd0, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _SPECULARHIGHLIGHTS_OFF
+  - _ROAD_PLATEAU
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -44,6 +44,14 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _EveningCanopy:
+        m_Texture: {fileID: 2800000, guid: 969c9e9f3253a334fb4ad28aa9c74b77, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LeafPenumbra:
+        m_Texture: {fileID: 2800000, guid: 33dd4f9cbad0949468e17c4e3e19536b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -60,26 +68,34 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    - _SplatMap:
-        m_Texture: {fileID: 2800000, guid: 6df2b834e753b1c45b534c7d6cb372e9, type: 3}
+    - _RoadCanopy:
+        m_Texture: {fileID: 2800000, guid: 2886b7313b3613441a8d3646c1638a39, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _RootsTex:
+        m_Texture: {fileID: 2800000, guid: f1f6e299fae8a244aa31a7d1e0714765, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SplatMap:
+        m_Texture: {fileID: 2800000, guid: 06d6dd27740aa6d4a803c3e3f0fe7847, type: 3}
+        m_Scale: {x: 0.0035714286, y: 0.0046296297}
+        m_Offset: {x: 0.5, y: -4.314815}
     - _TexA:
         m_Texture: {fileID: 0}
         m_Scale: {x: 15, y: 15}
         m_Offset: {x: 15, y: 5}
     - _TexB:
-        m_Texture: {fileID: 2800000, guid: ecf83f6bd7fa1de4494d27a16217c373, type: 3}
-        m_Scale: {x: 35, y: 35}
-        m_Offset: {x: 35, y: 0}
+        m_Texture: {fileID: 2800000, guid: 57039dfaf5d6e254499094535cdb0784, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _TexG:
-        m_Texture: {fileID: 2800000, guid: ee07220a437c1e44f95451d6b2535f81, type: 3}
-        m_Scale: {x: 11, y: 11}
-        m_Offset: {x: 15, y: 1}
+        m_Texture: {fileID: 2800000, guid: 4b444047fece1734c80752120bbaf23d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _TexR:
-        m_Texture: {fileID: 2800000, guid: 66fd50b90b6206d4e9ef1c2e1283954a, type: 3}
-        m_Scale: {x: 5, y: 5}
-        m_Offset: {x: 15, y: 0}
+        m_Texture: {fileID: 2800000, guid: 10b55a2a77850a144911ec0817d35ebd, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _BumpScale: 1
@@ -95,14 +111,24 @@ Material:
     - _Mode: 0
     - _OcclusionStrength: 0.734
     - _Parallax: 0.02
+    - _Road: 4
+    - _RootFullAngle: 80
+    - _RootStartAngle: 45
+    - _RootsTriplanarTiling: 0.15
     - _SmoothnessTextureChannel: 0
     - _SpecularAAScreenSpaceVariance: 0.1
     - _SpecularAAThreshold: 0.2
     - _SpecularHighlights: 0
     - _SrcBlend: 1
+    - _TempleGroundSky: 1
+    - _TriplanarBlendSharpness: 4
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:
+    - _CanopyHeight: {r: 44, g: 224, b: -2.936461, a: -0.45458856}
+    - _CanopyMapST: {r: 0.0009259259, g: 0.0005387931, b: 0.2, a: 0.28448275}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _RoadMapST: {r: 0.0029761905, g: 0.0029761905, b: 0.5, a: -2.6875}
+    - _RoadSun: {r: -0.9366116, g: 0.31895933, b: -0.14499526, a: 0}
   m_BuildTextureStacks: []

@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Cenote night canopy
+  m_Shader: {fileID: 4800000, guid: c60e12e45787b714fa511cfc239130cb, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 1
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BarkDetail:
+        m_Texture: {fileID: 2800000, guid: 8d6912793f38e3e4c968935c6cf9bedb, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CrownNormals:
+        m_Texture: {fileID: 2800000, guid: 2f6ad86c9eb9e7042870a6cce31fa449, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EveningCanopy:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 80bc35b6b325c474b9c5ba9c4e262c23, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Cutoff: 0.39
+    - _HemiStrength: 0.356
+    - _LightStrength: 1.9
+    m_Colors:
+    - _BarkGrain: {r: 23.03712, g: 18.141733, b: 1.65, a: 0}
+    - _CanopyHeight: {r: 0, g: 1, b: 0, a: 0}
+    - _CanopyMapST: {r: 0, g: 0, b: 0, a: 0}
+    - _Color: {r: 0.64, g: 0.73, b: 0.98, a: 1}
+    - _GroundColor: {r: 0.19, g: 0.2, b: 0.27, a: 1}
+    - _LightColor: {r: 0.66, g: 0.83, b: 1, a: 1}
+    - _LightDir: {r: -0.2240643, g: 0.5685439, b: 0.791551, a: 0}
+    - _SkyColor: {r: 0.55, g: 0.68, b: 0.89, a: 1}
+  m_BuildTextureStacks: []

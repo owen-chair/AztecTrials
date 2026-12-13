@@ -64,6 +64,12 @@ namespace SaccFlightAndVehicles
         public float GripSensitivity = .75f;
         [Tooltip("How many degrees the wheel can turn away from neutral position (lock to lock / 2), animation should match this")]
         public float SteeringWheelDegrees = 450f;
+        [Tooltip("With both hands gripping, steer by moving the hands around the rim. Close grips and single hands use wrist twist.")]
+        public bool TwoHandPositionSteering = true;
+        [Tooltip("Wheel rotation axis in ControlsRoot local space. Forward (0,0,1) matches the original upright wheel controls.")]
+        public Vector3 SteeringWheelAxis = Vector3.forward;
+        [Tooltip("Projected hand separation in metres for full position steering. Below half this distance, use wrist twist instead.")]
+        public float TwoHandSteeringFullDistance = 0.2f;
         // [Tooltip("How much VR users must twist their hands to reach max throttle, animation should match this")]
         // public float ThrottleDegrees = 50f;
         [Tooltip("How long keyboard turning must be held down to reach full deflection")]
@@ -234,29 +240,26 @@ namespace SaccFlightAndVehicles
         [System.NonSerializedAttribute] public float VehicleSpeed;//set by syncscript if not owner
         [System.NonSerializedAttribute] public bool MovingForward;
         //Quaternion VehicleRotLastFrameThrottle;
-        Quaternion VehicleRotLastFrameR;
         [System.NonSerializedAttribute] public bool WheelGripLastFrameR = false;
         [System.NonSerializedAttribute] public bool WheelGrippingLastFrame_toggleR = false;
-        Quaternion JoystickZeroPointR;
-        Vector3 CompareAngleLastFrameR;
-        private float JoystickValueLastFrameR;
-        private float JoyStickValueR;
         private bool WheelGrabToggleR;
         private int WheelReleaseCountR;
-        private float LastGripTimeR;
-        Quaternion VehicleRotLastFrameL;
+        private float LastGripTimeR = -1f;
         [System.NonSerializedAttribute] public bool WheelGripLastFrameL = false;
         [System.NonSerializedAttribute] public bool WheelGrippingLastFrame_toggleL = false;
-        Quaternion JoystickZeroPointL;
-        Vector3 CompareAngleLastFrameL;
-        private float JoystickValueLastFrameL;
-        private float JoyStickValueL;
         private bool WheelGrabToggleL;
         private int WheelReleaseCountL;
-        private float LastGripTimeL;
+        private float LastGripTimeL = -1f;
+        private Quaternion _wheelLastRotationR;
+        private Quaternion _wheelLastRotationL;
+        private Quaternion _wheelGripInverseR;
+        private Quaternion _wheelGripInverseL;
+        private Vector3 _wheelLastHandLine;
+        private float _wheelLastHandDistance;
+        private float _wheelAngle;
+        private int _wheelHands;
+        private float _wheelSampleTime;
         //Vector3 CompareAngleLastFrameThrottle;
-        float VRJoystickPosR = 0;
-        float VRJoystickPosL = 0;
         [System.NonSerializedAttribute] public float AllGs;
         [System.NonSerializedAttribute] public Vector3 LastFrameVel = Vector3.zero;
         private float FinalThrottle;
@@ -583,6 +586,7 @@ namespace SaccFlightAndVehicles
                         WheelGripLastFrameR = false;
                         EntityControl.SendEventToExtensions("SFEXT_O_WheelDroppedR");
                     }
+                    ResetWheelTracking();
                 }
                 else if (value == 0 && DisableJoystickControl > 0)
                 {
@@ -872,6 +876,7 @@ namespace SaccFlightAndVehicles
 
             // Level roots are sometimes toggled off/on quickly; ensure we don't carry stale drive inputs.
             Piloting = false;
+            ResetWheelTracking();
             Passenger = false;
             Occupied = false;
             TANK_Cruising = false;
@@ -942,6 +947,7 @@ namespace SaccFlightAndVehicles
 
             // Hard reset drive inputs so a disabled vehicle can't come back with high revs/throttle and burn out in place.
             Piloting = false;
+            ResetWheelTracking();
             Passenger = false;
             Occupied = false;
             TANK_Cruising = false;
@@ -1626,17 +1632,20 @@ namespace SaccFlightAndVehicles
                         _luVRSteerInput = 0;
                         if (!_DisableJoystickControl)
                         {
-                            if (SteeringHand_Right)
-                            { RHandSteeringWheel(_luRGrip, false); }
-                            if (SteeringHand_Left)
-                            { LHandSteeringWheel(_luLGrip); }
+                            RHandSteeringWheel(_luRGrip);
+                            LHandSteeringWheel(_luLGrip);
+                            if (InVR && !UseStickSteering)
+                            {
+                                _luVRSteerInput = ReadVRSteering();
+                            }
+                            else
+                            {
+                                _wheelHands = 0;
+                                _wheelLastHandDistance = 0f;
+                            }
                             if (InVR)
                             {
-                                if (HandsOnWheel > 0)
-                                {
-                                    _luVRSteerInput = (VRJoystickPosL + VRJoystickPosR) / (float)HandsOnWheel;
-                                }
-                                else
+                                if (HandsOnWheel == 0)
                                 {
                                     AutoSteerLerper = YawInput;
                                 }
@@ -1883,6 +1892,15 @@ namespace SaccFlightAndVehicles
             // This allows PhysX to sleep naturally instead of being kept awake by tiny corrective forces.
             if (IdleAtRestOptimization && !Piloting && !Occupied && !Passenger && VehicleRigidbody != null && !VehicleRigidbody.isKinematic)
             {
+                // Once PhysX is asleep, its velocity cannot change until it wakes.
+                // Contacts/forces wake it normally, so retain the full checks on that frame.
+                if (_idleAtRestWheelsSlept && VehicleRigidbody.IsSleeping())
+                {
+                    CurrentVel = Vector3.zero;
+                    VehicleSpeed = 0f;
+                    return;
+                }
+
                 _iatroV = VehicleRigidbody.velocity;
                 _iatroAV = VehicleRigidbody.angularVelocity;
                 _iatroVSqr = _iatroV.sqrMagnitude;
@@ -1963,23 +1981,25 @@ namespace SaccFlightAndVehicles
                 // make sure its even (if doing too many, less will be done next frame so it's okay)
                 if (_fuNumUpdates % 2 != 0)
                 { _fuNumUpdates++; }
-                // because the for loop starts at 0, the middle update is one less
-                _fuMiddleUpdate = (int)(_fuNumUpdates / 2) - 1;
-                _fuWheelUpdateDone = false;
-                for (_fuI = 0; _fuI < _fuNumUpdates; _fuI++)
+
+                // These inputs are constant throughout this physics callback. Keep every
+                // engine substep and curve sample, but calculate their shared factors once.
+                _fuEngineDecay = 1 - Mathf.Pow(0.5f, revUpDT * EngineSlowDown);
+                _fuDrivePerStep = FinalThrottle * DriveSpeed * revUpDT;
+                _fuMiddleUpdate = _fuNumUpdates / 2;
+                for (_fuI = 0; _fuI < _fuMiddleUpdate; _fuI++)
                 {
-                    RevUp(); // increases revs based on EngineResponseCurve
-                    if (!_fuWheelUpdateDone)
-                    {
-                        if (_fuI == _fuMiddleUpdate)
-                        {
-                            // Apply EngineForceUsed at the middle step (that's why we needed an even number)
-                            // This is required when applying delta time when iterating over a curve (integrals with deltatime)
-                            _fuWheelUpdateDone = true;
-                            Revs = Mathf.Max(Revs - EngineForceUsed, 0);
-                            EngineForceUsed = 0;
-                        }
-                    }
+                    RevUp();
+                }
+                if (_fuNumUpdates > 0)
+                {
+                    // Preserve exactly when wheel load is applied within the integration.
+                    Revs = Mathf.Max(Revs - EngineForceUsed, 0);
+                    EngineForceUsed = 0;
+                }
+                for (; _fuI < _fuNumUpdates; _fuI++)
+                {
+                    RevUp();
                 }
             }
             else
@@ -2013,7 +2033,8 @@ namespace SaccFlightAndVehicles
         private double _fuEngineTimeDif;
         private int _fuNumUpdates;
         private int _fuMiddleUpdate;
-        private bool _fuWheelUpdateDone;
+        private float _fuEngineDecay;
+        private float _fuDrivePerStep;
         private int _fuI;
 
         // UdonSharp CPU: cached temps for LateUpdate input/leaning/steering (avoid local declarations).
@@ -2065,10 +2086,10 @@ namespace SaccFlightAndVehicles
         private void RevUp()
         {
             engineTime += revUpDT;
-            Revs = Mathf.Max(Mathf.Lerp(Revs, 0f, 1 - Mathf.Pow(0.5f, revUpDT * EngineSlowDown)), 0f);
+            Revs = Mathf.Max(Mathf.Lerp(Revs, 0f, _fuEngineDecay), 0f);
             if (!LimitingRev)
             {
-                Revs += FinalThrottle * DriveSpeed * revUpDT * EngineResponseCurve.Evaluate(Revs / RevLimiter);
+                Revs += _fuDrivePerStep * EngineResponseCurve.Evaluate(Revs / RevLimiter);
                 if (Revs > RevLimiter)
                 {
                     Revs = RevLimiter;
@@ -2424,6 +2445,7 @@ namespace SaccFlightAndVehicles
         public void SFEXT_O_PilotEnter()
         {
             Piloting = true;
+            ResetWheelTracking();
             engineTime = Time.fixedTimeAsDouble;
             TANK_Cruising = false;
             System.Array.Clear(TankThrottles, 0, 2);
@@ -2450,9 +2472,7 @@ namespace SaccFlightAndVehicles
         public void SFEXT_O_PilotExit()
         {
             Piloting = false;
-            WheelGrippingLastFrame_toggleR = false;
-            WheelReleaseCountR = 0;
-            WheelGrabToggleR = false;
+            ResetWheelTracking();
             TANK_Cruising = false;
             System.Array.Clear(TankThrottles, 0, 2);
             for (int i = 0; i < DriveWheels.Length; i++)
@@ -2736,14 +2756,14 @@ namespace SaccFlightAndVehicles
                 }
             }
         }
-        void RHandSteeringWheel(float RGrip, bool isReGrab)
+        void RHandSteeringWheel(float RGrip)
         {
             if (!Utilities.IsValid(localPlayer) || localPlayer.isSuspended)
             {
-                VRJoystickPosR = 0f;
                 return;
             }
-            bool GrabbingR = RGrip > GripSensitivity;
+            if (!SteeringHand_Right) { WheelGrabToggleR = false; }
+            bool GrabbingR = SteeringHand_Right && RGrip > GripSensitivity;
             if (GrabbingR)
             {
                 if (!WheelGrippingLastFrame_toggleR)
@@ -2772,45 +2792,20 @@ namespace SaccFlightAndVehicles
             //VR SteeringWheel
             if (GrabbingR || WheelGrabToggleR)
             {
-                //Toggle gripping the steering wheel if double tap grab
                 HandsOnWheel++;
-                Quaternion VehicleRotDif = ControlsRoot.rotation * Quaternion.Inverse(VehicleRotLastFrameR);//difference in vehicle's rotation since last frame
-                VehicleRotLastFrameR = ControlsRoot.rotation;
-                JoystickZeroPointR = VehicleRotDif * JoystickZeroPointR;//zero point rotates with the vehicle so it appears still to the pilot
-                if (!WheelGripLastFrameR)//first frame you gripped joystick
+                if (!WheelGripLastFrameR)
                 {
-                    if (!isReGrab) { EntityControl.SendEventToExtensions("SFEXT_O_WheelGrabbedR"); }
-                    VehicleRotDif = Quaternion.identity;
-                    JoystickZeroPointR = localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).rotation;
-                    if (Drift_AutoSteer) { JoyStickValueR = 0; }
-                    else { JoyStickValueR = -YawInput * SteeringWheelDegrees; }
-                    JoystickValueLastFrameR = 0f;
-                    CompareAngleLastFrameR = Vector3.up;
+                    EntityControl.SendEventToExtensions("SFEXT_O_WheelGrabbedR");
                     localPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, .05f, .222f, 35);
                 }
                 WheelGripLastFrameR = true;
-                //difference between the vehicle and the hand's rotation, and then the difference between that and the JoystickZeroPoint
-                Quaternion JoystickDifference;
-                JoystickDifference = Quaternion.Inverse(ControlsRoot.rotation) * localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand).rotation
-                    * Quaternion.Inverse(JoystickZeroPointR)
-                    * ControlsRoot.rotation;
-
-                Vector3 JoystickPosYaw = (JoystickDifference * Vector3.up);
-                Vector3 CompareAngle = Vector3.ProjectOnPlane(JoystickPosYaw, Vector3.forward);
-                JoyStickValueR += (Vector3.SignedAngle(CompareAngleLastFrameR, CompareAngle, Vector3.forward));
-                CompareAngleLastFrameR = CompareAngle;
-                JoystickValueLastFrameR = JoyStickValueR;
-                VRJoystickPosR = JoyStickValueR / SteeringWheelDegrees;
             }
             else
             {
-                VRJoystickPosR = 0f;
                 if (WheelGripLastFrameR)//first frame you let go of wheel
                 {
                     WheelGripLastFrameR = false;
                     EntityControl.SendEventToExtensions("SFEXT_O_WheelDroppedR");
-                    WheelGripLastFrameL = false;
-                    //LHandSteeringWheel hasn't run yet so don't need to do anything else
                     localPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Right, .05f, .222f, 35);
                 }
             }
@@ -2819,11 +2814,11 @@ namespace SaccFlightAndVehicles
         {
             if (!Utilities.IsValid(localPlayer) || localPlayer.isSuspended)
             {
-                VRJoystickPosL = 0f;
                 return;
             }
             //Toggle gripping the steering wheel if double tap grab
-            bool GrabbingL = LGrip > GripSensitivity;
+            if (!SteeringHand_Left) { WheelGrabToggleL = false; }
+            bool GrabbingL = SteeringHand_Left && LGrip > GripSensitivity;
             if (GrabbingL)
             {
                 if (!WheelGrippingLastFrame_toggleL)
@@ -2853,50 +2848,147 @@ namespace SaccFlightAndVehicles
             if (GrabbingL || WheelGrabToggleL)
             {
                 HandsOnWheel++;
-                Quaternion VehicleRotDif = ControlsRoot.rotation * Quaternion.Inverse(VehicleRotLastFrameL);//difference in vehicle's rotation since last frame
-                VehicleRotLastFrameL = ControlsRoot.rotation;
-                JoystickZeroPointL = VehicleRotDif * JoystickZeroPointL;//zero point rotates with the vehicle so it appears still to the pilot
-                if (!WheelGripLastFrameL)//first frame you gripped joystick
+                if (!WheelGripLastFrameL)
                 {
                     EntityControl.SendEventToExtensions("SFEXT_O_WheelGrabbedL");
-                    VehicleRotDif = Quaternion.identity;
-                    JoystickZeroPointL = localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).rotation;
-                    if (Drift_AutoSteer) { JoyStickValueL = 0; }
-                    else { JoyStickValueL = -YawInput * SteeringWheelDegrees; }
-                    JoystickValueLastFrameL = 0f;
-                    CompareAngleLastFrameL = Vector3.up;
                     localPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, .05f, .222f, 35);
                 }
                 WheelGripLastFrameL = true;
-                //difference between the vehicle and the hand's rotation, and then the difference between that and the JoystickZeroPointL
-                Quaternion JoystickDifference = Quaternion.Inverse(ControlsRoot.rotation) * localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand).rotation
-                   * Quaternion.Inverse(JoystickZeroPointL)
-                    * ControlsRoot.rotation;
-
-                Vector3 JoystickPosYaw = (JoystickDifference * Vector3.up);
-                Vector3 CompareAngle = Vector3.ProjectOnPlane(JoystickPosYaw, Vector3.forward);
-                JoyStickValueL += (Vector3.SignedAngle(CompareAngleLastFrameL, CompareAngle, Vector3.forward));
-                CompareAngleLastFrameL = CompareAngle;
-                JoystickValueLastFrameL = JoyStickValueL;
-                VRJoystickPosL = JoyStickValueL / SteeringWheelDegrees;
             }
             else
             {
-                VRJoystickPosL = 0f;
                 if (WheelGripLastFrameL)//first frame you let go of wheel
                 {
                     WheelGripLastFrameL = false;
                     EntityControl.SendEventToExtensions("SFEXT_O_WheelDroppedL");
                     localPlayer.PlayHapticEventInHand(VRC_Pickup.PickupHand.Left, .05f, .222f, 35);
-                    if (WheelGripLastFrameR)
-                    {
-                        WheelGripLastFrameR = false;
-                        //regrab the right hand to stop the wheel position teleporting
-                        RHandSteeringWheel(Input.GetAxisRaw("Oculus_CrossPlatform_SecondaryHandTrigger"), true);
-                        HandsOnWheel--;//remove one because we ran R twice
-                    }
                 }
             }
+        }
+        private float ReadVRSteering()
+        {
+            if (!Utilities.IsValid(localPlayer) || localPlayer.isSuspended || HandsOnWheel == 0)
+            {
+                _wheelHands = 0;
+                _wheelLastHandDistance = 0f;
+                return 0f;
+            }
+
+            int hands = (WheelGripLastFrameL ? 1 : 0) | (WheelGripLastFrameR ? 2 : 0);
+            float limit = Mathf.Max(1f, Mathf.Abs(SteeringWheelDegrees));
+            Vector3 axis = SteeringWheelAxis.sqrMagnitude > 0.000001f ? SteeringWheelAxis.normalized : Vector3.forward;
+            Quaternion controlsInverse = Quaternion.Inverse(ControlsRoot.rotation);
+            Quaternion leftRotation = Quaternion.identity;
+            Quaternion rightRotation = Quaternion.identity;
+            Vector3 leftPosition = Vector3.zero;
+            Vector3 rightPosition = Vector3.zero;
+            if (WheelGripLastFrameL)
+            {
+                VRCPlayerApi.TrackingData hand = localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.LeftHand);
+                leftRotation = controlsInverse * hand.rotation;
+                leftPosition = hand.position;
+            }
+            if (WheelGripLastFrameR)
+            {
+                VRCPlayerApi.TrackingData hand = localPlayer.GetTrackingData(VRCPlayerApi.TrackingDataType.RightHand);
+                rightRotation = controlsInverse * hand.rotation;
+                rightPosition = hand.position;
+            }
+
+            // Work in the car's frame: car motion and common hand translation must
+            // not steer. The directed left-to-right line keeps its sign
+            // even when the hands pass 180 degrees or cross over the top of the wheel.
+            Vector3 handLine = Vector3.zero;
+            float handDistance = 0f;
+            if (hands == 3 && TwoHandPositionSteering)
+            {
+                handLine = Vector3.ProjectOnPlane(controlsInverse * (rightPosition - leftPosition), axis);
+                handDistance = handLine.magnitude;
+            }
+
+            bool sameGrip = hands == _wheelHands && Time.time - _wheelSampleTime <= 0.25f;
+            if (!sameGrip)
+            {
+                _wheelGripInverseL = Quaternion.Inverse(leftRotation);
+                _wheelGripInverseR = Quaternion.Inverse(rightRotation);
+            }
+            // Measure wrist orientation against a fixed grip pose. Summing the axle
+            // component of successive 3D rotations would drift after pitch/yaw loops.
+            leftRotation = leftRotation * _wheelGripInverseL;
+            rightRotation = rightRotation * _wheelGripInverseR;
+
+            if (_wheelHands == 0)
+            {
+                _wheelAngle = Drift_AutoSteer ? 0f : -YawInput * limit;
+            }
+            else if (sameGrip)
+            {
+                // Blend deltas, not absolute angles, so changing grip spacing cannot
+                // recenter the wheel. Ignore the line when nearly coincident/edge-on.
+                float fullDistance = Mathf.Max(0.04f, TwoHandSteeringFullDistance);
+                float positionWeight = Mathf.Clamp01((Mathf.Min(handDistance, _wheelLastHandDistance)
+                    - fullDistance * 0.5f) / (fullDistance * 0.5f));
+                float positionDelta = 0f;
+                if (positionWeight > 0f)
+                {
+                    positionDelta = Vector3.SignedAngle(_wheelLastHandLine, handLine, axis);
+                    // A line can flip if the hands pass through each other between
+                    // samples. Rebase it instead of treating that as half a turn.
+                    if (Mathf.Abs(positionDelta) > 90f) { positionWeight = 0f; }
+                }
+                float twistDelta = 0f;
+                if (positionWeight < 1f)
+                {
+                    if (WheelGripLastFrameL) { twistDelta += WheelTwistDelta(_wheelLastRotationL, leftRotation, axis); }
+                    if (WheelGripLastFrameR) { twistDelta += WheelTwistDelta(_wheelLastRotationR, rightRotation, axis); }
+                    twistDelta /= HandsOnWheel;
+                }
+                _wheelAngle += Mathf.Lerp(twistDelta, positionDelta, positionWeight);
+            }
+            // Grip changes and tracking gaps only rebase the samples. Both hands own
+            // the same angle, so releasing either hand cannot halve or jump the input.
+            // Clamp the accumulator too: reversing at full lock responds immediately.
+            _wheelAngle = Mathf.Clamp(_wheelAngle, -limit, limit);
+            _wheelHands = hands;
+            _wheelLastRotationL = leftRotation;
+            _wheelLastRotationR = rightRotation;
+            _wheelLastHandLine = handLine;
+            _wheelLastHandDistance = handDistance;
+            _wheelSampleTime = Time.time;
+            return _wheelAngle / limit;
+        }
+
+        private float WheelTwistDelta(Quaternion previous, Quaternion current, Vector3 axis)
+        {
+            // Unwrap the change in twist relative to the grip pose. Quaternion signs
+            // and +/-180 wrap are equivalent. A half-turn exactly perpendicular to
+            // the axle has no defined twist; ignore that sample instead of flipping.
+            float previousAxis = previous.x * axis.x + previous.y * axis.y + previous.z * axis.z;
+            float currentAxis = current.x * axis.x + current.y * axis.y + current.z * axis.z;
+            if (previousAxis * previousAxis + previous.w * previous.w < 0.000001f ||
+                currentAxis * currentAxis + current.w * current.w < 0.000001f) { return 0f; }
+            float previousAngle = 2f * Mathf.Atan2(previousAxis, previous.w) * Mathf.Rad2Deg;
+            float currentAngle = 2f * Mathf.Atan2(currentAxis, current.w) * Mathf.Rad2Deg;
+            float angle = Mathf.DeltaAngle(previousAngle, currentAngle);
+            return Mathf.Abs(angle) <= 90f ? angle : 0f;
+        }
+
+        private void ResetWheelTracking()
+        {
+            WheelGripLastFrameR = false;
+            WheelGrippingLastFrame_toggleR = false;
+            WheelGrabToggleR = false;
+            WheelReleaseCountR = 0;
+            LastGripTimeR = -1f;
+            WheelGripLastFrameL = false;
+            WheelGrippingLastFrame_toggleL = false;
+            WheelGrabToggleL = false;
+            WheelReleaseCountL = 0;
+            LastGripTimeL = -1f;
+            HandsOnWheel = 0;
+            _wheelHands = 0;
+            _wheelAngle = 0f;
+            _wheelLastHandDistance = 0f;
         }
         private bool RepeatingWorldCheckAxis;
         public void DoRepeatingWorld()

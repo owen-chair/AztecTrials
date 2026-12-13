@@ -1,9 +1,8 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
 using VRC.Udon;
-using SaccFlightAndVehicles;
 using VRC.SDK3.StringLoading;
 using VRC.Udon.Common.Interfaces;
 
@@ -14,8 +13,8 @@ public class CheckpointUnlockTrigger : UdonSharpBehaviour
     public Transform m_PlayerRepsawnPoint;
 
     [Header("Vehicles")]
-    [Tooltip("Vehicles that can unlock this checkpoint. If empty, any SaccEntity can unlock it.")]
-    public SaccEntity[] m_Vehicles;
+    [Tooltip("Vehicles that can unlock this checkpoint. If empty, any AztecTruck can unlock it.")]
+    public AztecTruck[] m_Vehicles;
 
     [Header("Dependency")]
     [Tooltip("If set, this checkpoint can only unlock once the previous checkpoint's _unlocked is true.")]
@@ -33,6 +32,9 @@ public class CheckpointUnlockTrigger : UdonSharpBehaviour
     [SerializeField]
     private VRCUrl m_CheckpointUnlockUrl;
 
+    public SpawnCheckpointBoard travelBoard;
+    public timestarttrigger clock;
+    public int courseIndex;
     public bool _unlocked;
     private VRCPlayerApi _localPlayer;
 
@@ -54,26 +56,42 @@ public class CheckpointUnlockTrigger : UdonSharpBehaviour
         if (_localPlayer == null) { _localPlayer = Networking.LocalPlayer; }
         if (_localPlayer == null) { return; }
 
-        // Colliders belong to the vehicle; the parent/root has SaccEntity.
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        // Colliders belong to the vehicle; the parent/root has AztecTruck.
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) { return; }
 
         if (!_IsVehicleAllowed(entity)) { return; }
 
         // Only unlock if the local player is currently in THIS vehicle (pilot or passenger).
         // These flags are local-only per SAV.
-        if (!entity.InVehicle && !entity.Using && !entity.Passenger && !entity.Piloting)
+        if (!entity.InVehicle)
         {
             return;
         }
 
-        _unlocked = true;
+        if (clock) clock.RecordCheckpoint(courseIndex);
 
         if (m_VRCWorld != null && m_PlayerRepsawnPoint != null)
         {
             m_VRCWorld.position = m_PlayerRepsawnPoint.position;
             m_VRCWorld.rotation = m_PlayerRepsawnPoint.rotation;
         }
+
+        _UnlockLocally();
+
+        // Only driving through the checkpoint counts towards a run and its metrics.
+        if (!_metricRequestScheduled)
+        {
+            _metricRequestScheduled = true;
+            SendCustomEventDelayedFrames(nameof(_SendCheckpointUnlockMetric), 1);
+        }
+    }
+
+    public void _UnlockLocally()
+    {
+        if (_unlocked) return;
+        _unlocked = true;
+        if (travelBoard) travelBoard.Refresh();
 
         if (m_CheckpointBtn != null)
         {
@@ -92,14 +110,6 @@ public class CheckpointUnlockTrigger : UdonSharpBehaviour
             triggerCol.enabled = false;
         }
         enabled = false;
-
-        // Fire-and-forget metrics request AFTER this trigger finishes.
-        // Must be best-effort and must not affect unlock behavior.
-        if (!_metricRequestScheduled)
-        {
-            _metricRequestScheduled = true;
-            SendCustomEventDelayedFrames(nameof(_SendCheckpointUnlockMetric), 1);
-        }
     }
 
     public void _SendCheckpointUnlockMetric()
@@ -123,7 +133,7 @@ public class CheckpointUnlockTrigger : UdonSharpBehaviour
         return m_PreviousCheckpoint._unlocked;
     }
 
-    private bool _IsVehicleAllowed(SaccEntity entity)
+    private bool _IsVehicleAllowed(AztecTruck entity)
     {
         if (entity == null) { return false; }
         if (m_Vehicles == null || m_Vehicles.Length == 0) { return true; }

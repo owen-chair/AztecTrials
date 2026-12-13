@@ -9,18 +9,6 @@
 		"methodName": "On_AnnounceButtonTriggered",
 		"parameters": null
 	},
-	"NetworkedBoulderSpawner.OnApplySpawnSchedule": {
-		"methodName": "__0_OnApplySpawnSchedule",
-		"parameters": [
-			"__0_scheduledSpawnTime__param",
-			"__0_spawnIdentifier__param",
-			"__0_schedulePlayerId__param",
-			"__0_targetVehicleIndex__param",
-			"__0_poolSlot__param",
-			"__0_spawnPosition__param",
-			"__0_spawnRotation__param"
-		]
-	},
 	"platform_trigger.On_AnnounceTriggered": {
 		"methodName": "On_AnnounceTriggered",
 		"parameters": null

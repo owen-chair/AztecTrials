@@ -1,7 +1,6 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
-using SaccFlightAndVehicles;
 using VRC.SDKBase;
 using VRC.Udon;
 
@@ -14,7 +13,7 @@ public class invisible_wall : UdonSharpBehaviour
     public CheckpointUnlockTrigger[] m_Checkpoints;
 
     [Tooltip("Only these vehicles will trigger the toggle.")]
-    public SaccEntity[] m_SaccEntities;
+    public AztecTruck[] m_SaccEntities;
 
     private VRCPlayerApi _localPlayer;
 
@@ -26,7 +25,7 @@ public class invisible_wall : UdonSharpBehaviour
         if (_localPlayer == null) _localPlayer = Networking.LocalPlayer;
         if (_localPlayer == null) return;
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null) return;
 
         if (!_IsAllowedEntity(entity)) return;
@@ -34,8 +33,8 @@ public class invisible_wall : UdonSharpBehaviour
         if (!_AreAllCheckpointsUnlocked()) return;
 
         // Only toggle if the local player is the driver or passenger of THIS vehicle.
-        // These SAV flags are local-only.
-        if (!entity.InVehicle && !entity.Using && !entity.Passenger && !entity.Piloting)
+        // Both flags describe the local occupant.
+        if (!entity.InVehicle)
         {
             return;
         }
@@ -60,7 +59,7 @@ public class invisible_wall : UdonSharpBehaviour
         return true;
     }
 
-    private bool _IsAllowedEntity(SaccEntity entity)
+    private bool _IsAllowedEntity(AztecTruck entity)
     {
         if (entity == null) return false;
         if (m_SaccEntities == null || m_SaccEntities.Length == 0) return false;
@@ -68,7 +67,7 @@ public class invisible_wall : UdonSharpBehaviour
         int len = m_SaccEntities.Length;
         for (int i = 0; i < len; i++)
         {
-            SaccEntity e = m_SaccEntities[i];
+            AztecTruck e = m_SaccEntities[i];
             if (e == null) continue;
             if (e == entity) return true;
         }

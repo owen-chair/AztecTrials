@@ -1,0 +1,32 @@
+{
+  "model": "C:\\Users\\obone\\AppData\\Local\\Temp\\AztecThunderContours\\model\\Thunder.blend",
+  "one_sided": true,
+  "regions": {
+    "far-cheek-450": {
+      "rect_xy_inclusive": [
+        1335,
+        1343,
+        428,
+        477
+      ],
+      "foreground": 450,
+      "samples": 450,
+      "parts": {
+        "L0_Body": 450
+      }
+    },
+    "far-cheek-wide": {
+      "rect_xy_inclusive": [
+        1330,
+        1346,
+        420,
+        493
+      ],
+      "foreground": 1258,
+      "samples": 1258,
+      "parts": {
+        "L0_Body": 1258
+      }
+    }
+  }
+}

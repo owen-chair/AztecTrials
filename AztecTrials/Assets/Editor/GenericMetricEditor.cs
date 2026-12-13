@@ -8,7 +8,6 @@ using VRC.SDKBase;
 public class GenericMetricEditor : Editor
 {
     private const string PrefServerBase = "BuggyPyramid.GenericMetric.ServerBase";
-    private const string PrefClientKey = "BuggyPyramid.GenericMetric.ClientKey";
     private const string PrefEvent = "BuggyPyramid.GenericMetric.Event";
 
     public override void OnInspectorGUI()
@@ -16,26 +15,24 @@ public class GenericMetricEditor : Editor
         DrawDefaultInspector();
 
         EditorGUILayout.Space(12);
+        EditorGUILayout.HelpBox("URLs use a placeholder. The local scoreboard key is added at build time.", MessageType.Info);
         EditorGUILayout.LabelField("Metrics URL Generator", EditorStyles.boldLabel);
 
         string serverBase = EditorPrefs.GetString(PrefServerBase, "http://localhost:8080");
-        string clientKey = EditorPrefs.GetString(PrefClientKey, "VRC_PUBLIC_CLIENT_KEY_PLACEHOLDER_0000");
         string ev = EditorPrefs.GetString(PrefEvent, "test_generic");
 
         serverBase = EditorGUILayout.TextField("Server Base", serverBase);
-        clientKey = EditorGUILayout.TextField("Client Key", clientKey);
         ev = EditorGUILayout.TextField("Event", ev);
 
         EditorPrefs.SetString(PrefServerBase, serverBase);
-        EditorPrefs.SetString(PrefClientKey, clientKey);
         EditorPrefs.SetString(PrefEvent, ev);
 
-        bool disabled = string.IsNullOrWhiteSpace(serverBase) || string.IsNullOrWhiteSpace(clientKey) || string.IsNullOrWhiteSpace(ev);
+        bool disabled = string.IsNullOrWhiteSpace(serverBase) || string.IsNullOrWhiteSpace(ev);
         using (new EditorGUI.DisabledScope(disabled))
         {
             if (GUILayout.Button("Generate & Set GenericMetric URL"))
             {
-                GenerateAndSetUrl((GenericMetric)target, serverBase, clientKey, ev);
+                GenerateAndSetUrl((GenericMetric)target, serverBase, AztecScoreboardBuild.Placeholder, ev);
             }
         }
 
@@ -80,7 +77,7 @@ public class GenericMetricEditor : Editor
         so.ApplyModifiedProperties();
 
         EditorUtility.SetDirty(metric);
-        Debug.Log("[GenericMetricEditor] Set generic metric URL on " + metric.name + ": " + fullUrl);
+        Debug.Log("[GenericMetricEditor] Set generic metric URL on " + metric.name);
     }
 
     private static string EscapeJson(string value)

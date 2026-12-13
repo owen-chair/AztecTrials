@@ -20,6 +20,7 @@ Shader "VRChat/Mobile/Custom/RGBA_TextureMixShader"
         _RootFullAngle("Root Full Angle", Range(0.0, 90.0)) = 80.0
 
         [Enum(Default,0,MonoSH,1,MonoSH (no highlights),2)] _LightmapType ("Lightmap Type", Float) = 0
+        [Toggle(_TEMPLE_GROUND_SKY)] _TempleGroundSky ("Temple plateau skylight", Float) = 0
 
         // _DETAIL and _BICUBIC features have been stripped from this project.
     }
@@ -43,6 +44,7 @@ Shader "VRChat/Mobile/Custom/RGBA_TextureMixShader"
 
         #pragma target 3.0
         #pragma shader_feature_fragment _ _MONOSH
+        #pragma shader_feature_local_fragment _ _TEMPLE_GROUND_SKY
         //SDK-SYNC-IGNORE-LINE - unused variants in SDK projects - #pragma multi_compile_fragment _ FORCE_UNITY_DLDR_LIGHTMAP_ENCODING FORCE_UNITY_RGBM_LIGHTMAP_ENCODING FORCE_UNITY_LIGHTMAP_FULL_HDR_ENCODING UNITY_LIGHTMAP_NONE
 
         // Project assumption: never use reflection probes / glossy reflections.

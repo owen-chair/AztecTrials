@@ -22,7 +22,7 @@ public class Game : NetworkInterface
         // (Near should be less than Far; using values consistent with other scripts in the project.)
         const float nearRadius = 999999f;
         const float farRadius = 1000000f;
-        const float voiceGain = 15f;
+        const float voiceGain = 10.56f; // 15 dB + 20 * log10(0.60) gives 60% of the previous voice amplitude.
         const float voiceVolumetricRadius = 25f;
         const bool voiceDisableLowpass = false;
 

@@ -1,4 +1,4 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
 using VRC.SDKBase;
@@ -20,9 +20,11 @@ public class CheckpointTeleportBtn : UdonSharpBehaviour
         _localPlayer = Networking.LocalPlayer;
     }
 
+    public void Travel() { Interact(); }
+
     public override void Interact()
     {
-        if (m_Target == null) { return; }
+        if (!gameObject.activeInHierarchy || m_Target == null) { return; }
 
         Vector3 targetPos = m_Target.position;
         Quaternion targetRot = m_Target.rotation;

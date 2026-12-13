@@ -1,7 +1,6 @@
-﻿
+
 using UdonSharp;
 using UnityEngine;
-using SaccFlightAndVehicles;
 using VRC.SDKBase;
 using VRC.Udon;
 
@@ -13,6 +12,30 @@ public class timestarttrigger : UdonSharpBehaviour
 
     [Tooltip("True once a valid start time has been latched. This avoids relying on the sign of server time.")]
     public bool m_HasStarted;
+
+    public AztecDriveSettings drivingGuide;
+    [System.NonSerialized] public int startMilliseconds, timedCheckpoints, recoveries;
+    [System.NonSerialized] public bool finished;
+    [System.NonSerialized] public int[] splits = new int[4];
+    [System.NonSerialized] public int[] respawns = new int[5], wrecks = new int[5];
+
+    public void RecordCheckpoint(int index)
+    {
+        if (!m_HasStarted || finished || index != timedCheckpoints || index >= splits.Length) return;
+        splits[index] = Mathf.Max(1, Networking.GetServerTimeInMilliseconds() - startMilliseconds);
+        timedCheckpoints++;
+    }
+
+    [System.NonSerialized] public int[] hazardFalls = new int[2];
+
+    public void RecordHazard(int index)
+    {
+        if (m_HasStarted && !finished && index >= 0 && index < hazardFalls.Length) hazardFalls[index]++;
+    }
+
+    public void RecordRespawn() { if (m_HasStarted && !finished) respawns[timedCheckpoints]++; }
+    public void RecordWreck() { if (m_HasStarted && !finished) wrecks[timedCheckpoints]++; }
+    public void RecordRecovery() { if (m_HasStarted && !finished) recoveries++; }
 
     [Header("Debug")]
     [Tooltip("If true, writes Debug.Log messages explaining why the trigger did/didn't latch.")]
@@ -59,23 +82,13 @@ public class timestarttrigger : UdonSharpBehaviour
             Debug.Log("[timestarttrigger] OnTriggerEnter hit: " + other.gameObject.name);
         }
 
-        SaccEntity entity = other.GetComponentInParent<SaccEntity>();
+        AztecTruck entity = other.GetComponentInParent<AztecTruck>();
         if (entity == null)
         {
-            if (m_DebugLogs) Debug.Log("[timestarttrigger] No SaccEntity found in parent chain.");
+            if (m_DebugLogs) Debug.Log("[timestarttrigger] No AztecTruck found in parent chain.");
             return;
         }
 
-        // Requirement: must be a SaccEntity ground vehicle.
-        SaccGroundVehicle sgv = entity.GetComponent<SaccGroundVehicle>();
-        if (sgv == null) sgv = entity.GetComponentInChildren<SaccGroundVehicle>();
-        if (sgv == null)
-        {
-            if (m_DebugLogs) Debug.Log("[timestarttrigger] Not a SaccGroundVehicle.");
-            return;
-        }
-
-        // Requirement: local player is driver or passenger.
         if (!(entity.Piloting || entity.Passenger))
         {
             if (m_DebugLogs) Debug.Log("[timestarttrigger] Vehicle found but local player is not Piloting/Passenger.");
@@ -83,6 +96,7 @@ public class timestarttrigger : UdonSharpBehaviour
         }
 
         // Use server time so all clients measure consistently.
+        startMilliseconds = Networking.GetServerTimeInMilliseconds();
         m_StartTime = (float)Networking.GetServerTimeInSeconds();
         m_HasStarted = true;
         _triggered = true;

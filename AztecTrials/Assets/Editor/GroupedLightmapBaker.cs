@@ -535,7 +535,7 @@ public class GroupedLightmapBaker : EditorWindow
             if (r.gameObject.scene != scene) continue;
 
             bool inGroup = r.transform != null && activeGroupRoot != null && r.transform.IsChildOf(activeGroupRoot);
-            SetContributeGI(r.gameObject, inGroup);
+            SetContributeGI(r.gameObject, inGroup && !AztecEveningCanopy.UsesCustomLighting(r));
         }
 
         var terrains = Resources.FindObjectsOfTypeAll<Terrain>();

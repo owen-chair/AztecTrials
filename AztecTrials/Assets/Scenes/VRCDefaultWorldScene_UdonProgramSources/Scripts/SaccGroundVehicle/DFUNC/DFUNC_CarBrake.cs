@@ -261,6 +261,13 @@ namespace SaccFlightAndVehicles
             SetBrakeZero();
             Piloting = true;
             InVR = EntityControl.InVR;
+            // Select the normal brake on entry; the dial loop activates it and updates its highlight.
+            if (!IsHandBrake && LeftDial && DialPosition >= 0 &&
+                DialPosition < EntityControl.Dial_Functions_L.Length &&
+                EntityControl.Dial_Functions_L[DialPosition] == this)
+            {
+                EntityControl.LStickSelection = DialPosition;
+            }
             _nextSyncTime = 0f;
             _hasSentBrakeInput = false;
             _lastSentBrakeInput = 0f;

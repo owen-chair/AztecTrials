@@ -4,6 +4,9 @@ Shader "VRChat/Mobile/Standard Lite Custom Door Interior"
     {
         _MainTex("Albedo(RGB)", 2D) = "white" {}
         _Color("Color", Color) = (1,1,1,1)
+        _ExteriorDiffuse("Exterior baked diffuse (linear RGB), strength (W)", Vector) = (1,1,1,0)
+        _ExteriorLightGradient("Exterior light gradient in mesh UV (U, V, offset)", Vector) = (0,0,1,0)
+        _ExteriorJambs("Exterior jambs (U limits, inverse feather, occlusion)", Vector) = (0,1,0,0)
 
         [NoScaleOffset] _MetallicGlossMap("Metallic(R) Map", 2D) = "white" {}
         [Gamma] _Metallic("Metallic", Range(0.0, 1.0)) = 1.0
@@ -23,7 +26,8 @@ Shader "VRChat/Mobile/Standard Lite Custom Door Interior"
 
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        // The door FBX's outward face is identified in object space.
+        Tags { "RenderType"="Opaque" "DisableBatching"="True" }
         LOD 200
 
         CGPROGRAM
@@ -49,7 +53,7 @@ Shader "VRChat/Mobile/Standard Lite Custom Door Interior"
 
         #include "VRChat.cginc"
 
-        #pragma surface surf StandardVRCNoRealtimeDoorInterior vertex:vert exclude_path:prepass exclude_path:deferred noforwardadd novertexlights noshadow nodynlightmap nolppv noshadowmask
+        #pragma surface surf StandardVRCNoRealtimeDoorInterior vertex:vert finalcolor:ApplyExteriorLight exclude_path:prepass exclude_path:deferred noforwardadd novertexlights noshadow nodynlightmap nolppv noshadowmask
         #pragma skip_variants LIGHTMAP_SHADOW_MIXING
 
         half _UdonTempleDoorInteriorVisibility;
@@ -90,13 +94,17 @@ Shader "VRChat/Mobile/Standard Lite Custom Door Interior"
 
         struct Input
         {
-            float2 texcoord0;
+            // xy keeps the original texture mapping, zw carries the face mask and baked light.
+            float4 stoneUV;
             fixed4 color : COLOR;
         };
 
         UNITY_DECLARE_TEX2D(_MainTex);
         float4 _MainTex_ST;
         half4 _Color;
+        half4 _ExteriorDiffuse;
+        half4 _ExteriorLightGradient;
+        half4 _ExteriorJambs;
 
         #if defined(_METALLICGLOSSMAP)
         UNITY_DECLARE_TEX2D(_MetallicGlossMap);
@@ -121,37 +129,54 @@ Shader "VRChat/Mobile/Standard Lite Custom Door Interior"
         void vert(inout appdata_full vertex, out Input output)
         {
             UNITY_INITIALIZE_OUTPUT(Input, output);
-            output.texcoord0 = TRANSFORM_TEX(vertex.texcoord.xy, _MainTex);
+            output.stoneUV.xy = vertex.texcoord.xy;
+            output.stoneUV.z = step(0.85h, vertex.normal.x) * saturate(_ExteriorDiffuse.w);
+            output.stoneUV.w = dot(half3(vertex.texcoord.xy, 1.0h), _ExteriorLightGradient.xyz);
+        }
+
+        void ApplyExteriorLight(Input input, SurfaceOutputStandardVRC surface, inout fixed4 color)
+        {
+            // The two vertical jambs shade the same strips of stone throughout the slide.
+            half toJamb = min(input.stoneUV.x - _ExteriorJambs.x, _ExteriorJambs.y - input.stoneUV.x);
+            half contact = 1.0h - saturate(toJamb * _ExteriorJambs.z);
+            half3 irradiance = _ExteriorDiffuse.rgb * (input.stoneUV.w * (1.0h - _ExteriorJambs.w * contact * contact));
+            #ifdef UNITY_COLORSPACE_GAMMA
+                half3 exterior = LinearToGammaSpace(GammaToLinearSpace(surface.Albedo) * irradiance);
+            #else
+                half3 exterior = surface.Albedo * irradiance;
+            #endif
+            color.rgb = lerp(color.rgb, exterior, input.stoneUV.z);
         }
 
         void surf(Input input, inout SurfaceOutputStandardVRC output)
         {
-            half3 albedoMap = UNITY_SAMPLE_TEX2D(_MainTex, input.texcoord0).rgb * _Color.rgb;
+            float2 uv = TRANSFORM_TEX(input.stoneUV.xy, _MainTex);
+            half3 albedoMap = UNITY_SAMPLE_TEX2D(_MainTex, uv).rgb * _Color.rgb;
             albedoMap *= input.color.rgb;
             output.Albedo = albedoMap;
             output.Alpha = 1.0h;
 
             #if defined(_METALLICGLOSSMAP)
-            output.Metallic = UNITY_SAMPLE_TEX2D(_MetallicGlossMap, input.texcoord0).r * _Metallic;
+            output.Metallic = UNITY_SAMPLE_TEX2D(_MetallicGlossMap, uv).r * _Metallic;
             #else
             output.Metallic = _Metallic;
             #endif
 
             #if defined(_OCCLUSIONMAP)
-            half occlusion = UNITY_SAMPLE_TEX2D(_OcclusionMap, input.texcoord0).g;
+            half occlusion = UNITY_SAMPLE_TEX2D(_OcclusionMap, uv).g;
             output.Occlusion = 1.0h + (occlusion - 1.0h) * _OcclusionStrength;
             #else
             output.Occlusion = 1.0h;
             #endif
 
             #if defined(_NORMALMAP) && (defined(DIRLIGHTMAP_COMBINED) || defined(UNITY_SHOULD_SAMPLE_SH) || defined(_MONOSH))
-            float2 textureDerivativeX = ddx(input.texcoord0);
-            float2 textureDerivativeY = ddy(input.texcoord0);
+            float2 textureDerivativeX = ddx(uv);
+            float2 textureDerivativeY = ddy(uv);
             output.Normal = UnpackScaleNormal(
                 SAMPLE_TEXTURE2D_GRAD(
                     _BumpMap,
                     sampler_BumpMap,
-                    input.texcoord0,
+                    uv,
                     textureDerivativeX,
                     textureDerivativeY
                 ),
@@ -162,7 +187,7 @@ Shader "VRChat/Mobile/Standard Lite Custom Door Interior"
             #endif
 
             #if defined(_EMISSION)
-                output.Emission = UNITY_SAMPLE_TEX2D(_EmissionMap, input.texcoord0).rgb * _EmissionColor.rgb;
+                output.Emission = UNITY_SAMPLE_TEX2D(_EmissionMap, uv).rgb * _EmissionColor.rgb;
             #else
                 output.Emission = 0;
             #endif

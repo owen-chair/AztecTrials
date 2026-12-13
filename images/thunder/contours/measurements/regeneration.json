@@ -1,0 +1,21 @@
+{
+  "frozenSource": "C:\\Users\\obone\\AppData\\Local\\Temp\\AztecThunderContours\\source",
+  "allSourceFileHashes": {
+    "Atlas.py": "b51b17db38114b3f9364815001b9d03925e385273e6d956b623c4c25f5b2d0a1",
+    "cab_and_bed.py": "db139e97f96b1444eec1ce116e3eca0309e4c672a3b66718c6ea58d9e3380398",
+    "coachwork.py": "feb538e4c125d113d0deff7b555bbba60901dc7d5a25b99e46c7e22d6014663f",
+    "cowl_cheek.py": "6df0544e40e0551fb466ef63650157656a3e1c13c8b709b0fca855f48398df21",
+    "export_fbx.py": "e7239a534fab591ba0eeb83c6ca3a019c214a4c77f85038cad50f9121476e4ff",
+    "front_body.py": "172359bb3a68fc9698d507f3a3440ace4f8d131170d384d2d5b337758819f409",
+    "geometry.py": "32f72075c0fe067073217ecab859e72bf878d149f988326791ded7b4974f166c",
+    "make_thunder.py": "25da42b7ab7708842c48ebd0ea2c0ffd32547370848ed722a4c6104c3bc15249",
+    "running_gear.py": "281fc705b55fd66c388249b4bfdbee09e8b3097e849e76c6e4a954d9b27979f3"
+  },
+  "sourceManifestSHA256": "7ea8df48922f55799a0e4ece46437e45864c8be3c65ea20ea0e7473d3275405a",
+  "freshModel": "C:\\Users\\obone\\AppData\\Local\\Temp\\AztecThunderProcedural-20261202-132213\\model",
+  "roundtripProgramSHA256": "6b3019a6d4eeea356552582b5c6e9af870c78524e2b58d86b533c75bc31e809b",
+  "groupComparison": "All 68 named meshes and metre guides match the integrated authoring FBX after re-export; transforms, topology, colour and UVs verified.",
+  "identicalAtlasSHA256": "ac60c8ad7f63c113a0ef9f40b640191eaf4688c4dbb387e23e9999955474d15b",
+  "generatedFbxBytesSHA256": "d00b3013b106633e843e283201001c6c5f765b61d9deed1d94a87bbe2ac53a8b",
+  "referenceFbxBytesSHA256": "32b430bb9695ecd88e6e0a81e52f89c5ef85877bbcdae52665148be200ca86e9"
+}
